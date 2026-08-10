@@ -28,7 +28,7 @@ export default function BulkSuccess(){
       )}
 
       <div style={{marginTop:12}}>
-        <button onClick={()=>navigate('/hr/employees')}>Back to Employees</button>
+        <button onClick={()=>navigate('/management/employees')}>Back to Employees</button>
       </div>
     </div>
   )

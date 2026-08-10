@@ -237,7 +237,7 @@ export default function AddDependentModal({ isOpen, onClose, onSubmit, isLoading
                 padding: '8px 16px',
                 border: 'none',
                 borderRadius: '8px',
-                background: '#0b63ff',
+                background: '#0e4a72',
                 color: 'white',
                 fontWeight: '500',
                 cursor: isLoading ? 'not-allowed' : 'pointer',

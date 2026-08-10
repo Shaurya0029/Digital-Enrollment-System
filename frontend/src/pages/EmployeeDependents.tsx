@@ -1,6 +1,5 @@
 import React, { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
-import RequireRole from '../components/RequireRole'
 import EmployeeSummaryCard from '../components/EmployeeSummaryCard'
 import DependentTable from '../components/DependentTable'
 import AddDependentModal from '../components/AddDependentModal'
@@ -165,11 +164,8 @@ function EmployeeDependentsContent() {
       setIsSubmitting(true)
       const empIdNum = typeof empId === 'string' ? parseInt(empId, 10) : empId
       const depId = typeof selectedDependent.id === 'string' ? parseInt(selectedDependent.id, 10) : selectedDependent.id
-      
-      const assignRes = await api.assignPolicy(depId, {
-        policyId,
-        employeeId: empIdNum
-      })
+
+      const assignRes = await api.assignPolicy(depId, { policyId })
       
       console.log('Assign policy response:', assignRes)
 
@@ -217,33 +213,6 @@ function EmployeeDependentsContent() {
     }
   }
 
-  const handleUploadDocument = async (dependentId: string, file: File) => {
-    try {
-      setIsSubmitting(true)
-      const depIdNum = typeof dependentId === 'string' ? parseInt(dependentId, 10) : dependentId
-      
-      await api.uploadDependentDocument(depIdNum, file)
-      
-      // Show success message
-      setError('') // Clear any previous errors
-      alert('Document uploaded successfully!')
-      
-      // Refresh dependents list to show updated document
-      const empId = employee?.employee?.id || employee?.id
-      if (empId) {
-        const empIdNum = typeof empId === 'string' ? parseInt(empId, 10) : empId
-        setLoadingDependents(true)
-        const updated = await api.getDependents(empIdNum)
-        setDependents(Array.isArray(updated) ? updated : updated?.data || [])
-      }
-    } catch (err: any) {
-      setError('Failed to upload document: ' + (err.message || 'Unknown error'))
-    } finally {
-      setIsSubmitting(false)
-      setLoadingDependents(false)
-    }
-  }
-
   return (
     <div style={{
       minHeight: '100vh',
@@ -258,7 +227,7 @@ function EmployeeDependentsContent() {
           style={{
             background: 'none',
             border: 'none',
-            color: '#0b63ff',
+            color: '#0e4a72',
             cursor: 'pointer',
             textDecoration: 'underline'
           }}
@@ -314,7 +283,7 @@ function EmployeeDependentsContent() {
                 onClick={() => setAddModalOpen(true)}
                 style={{
                   padding: '8px 16px',
-                  background: 'linear-gradient(135deg, #0b63ff, #0284c7)',
+                  background: 'linear-gradient(135deg, #0e4a72, #082f4a)',
                   color: 'white',
                   border: 'none',
                   borderRadius: '8px',
@@ -380,7 +349,6 @@ function EmployeeDependentsContent() {
                 setAssignModalOpen(true)
               }}
               onDelete={handleDeleteDependent}
-              onUploadDocument={handleUploadDocument}
               onView={(dependent) => {
                 // Could be expanded to show a view modal
                 console.log('View dependent:', dependent)
@@ -402,7 +370,7 @@ function EmployeeDependentsContent() {
               <div style={{display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px'}}>
                 <div>
                   <div style={{fontWeight: '500', color: '#0f172a', marginBottom: '4px'}}>Total Dependents</div>
-                  <div style={{fontSize: '20px', fontWeight: '600', color: '#0b63ff'}}>{dependents.length}</div>
+                  <div style={{fontSize: '20px', fontWeight: '600', color: '#0e4a72'}}>{dependents.length}</div>
                 </div>
                 <div>
                   <div style={{fontWeight: '500', color: '#0f172a', marginBottom: '4px'}}>With Policy</div>
@@ -453,9 +421,5 @@ function EmployeeDependentsContent() {
 }
 
 export default function EmployeeDependents() {
-  return (
-    <RequireRole role="EMPLOYEE">
-      <EmployeeDependentsContent />
-    </RequireRole>
-  )
+  return <EmployeeDependentsContent />
 }

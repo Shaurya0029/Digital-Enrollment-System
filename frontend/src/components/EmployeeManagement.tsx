@@ -17,7 +17,7 @@ interface Employee {
 interface EmployeeManagementProps {
   employees: Employee[]
   isLoading?: boolean
-  userRole?: string
+  canManage?: boolean
   onEdit: (employee: Employee) => void
   onDelete: (employee: Employee) => void
 }
@@ -25,7 +25,7 @@ interface EmployeeManagementProps {
 export default function EmployeeManagement({
   employees,
   isLoading = false,
-  userRole = '',
+  canManage = false,
   onEdit,
   onDelete,
 }: EmployeeManagementProps) {
@@ -140,7 +140,7 @@ export default function EmployeeManagement({
                   <button className="emp-icon-btn" onClick={() => toggleExpandRow(employee.id)} title={expandedRows.has(employee.id) ? 'Collapse' : 'Expand'}>
                     <ChevronDown size={18} style={{ transform: expandedRows.has(employee.id) ? 'rotate(180deg)' : 'rotate(0deg)', transition: 'transform 0.2s' }} />
                   </button>
-                  {userRole === 'HR' && (
+                  {canManage && (
                     <>
                       <button className="emp-icon-btn" onClick={() => onEdit(employee)} title="Edit">
                         <Edit2 size={16} />

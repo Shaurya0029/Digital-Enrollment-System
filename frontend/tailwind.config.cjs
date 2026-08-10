@@ -7,8 +7,10 @@ module.exports = {
   theme: {
     extend: {
       colors: {
-        primaryFrom: '#7c3aed',
-        primaryTo: '#06b6d4'
+        accent: '#0e4a72',
+        accentDark: '#082f4a',
+        gold: '#c8962c',
+        goldDark: '#a67820'
       }
     }
   }

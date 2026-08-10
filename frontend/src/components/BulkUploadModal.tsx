@@ -1,5 +1,6 @@
 import React, { useState, useRef } from 'react'
 import * as XLSX from 'xlsx'
+import { parseEmployeeFile } from '../utils/parseEmployeeFile'
 
 interface BulkUploadModalProps {
   isOpen: boolean
@@ -54,78 +55,6 @@ export default function BulkUploadModal({
     setFile(f)
   }
 
-  const parseFile = async (
-    file: File,
-  ): Promise<
-    Array<{ name: string; email: string; password: string; phone?: string; dob?: string; gender?: string; address?: string; maritalStatus?: string; externalId?: string }>
-  > => {
-    return new Promise((resolve, reject) => {
-      const reader = new FileReader()
-
-      reader.onload = (e) => {
-        try {
-          const data = e.target?.result
-          let rows: any[] = []
-
-          if (file.name.endsWith('.csv')) {
-            // Parse CSV
-            const text = data as string
-            const lines = text.split('\n')
-            const headers = lines[0].split(',').map((h) => h.trim().toLowerCase())
-
-            for (let i = 1; i < lines.length; i++) {
-              if (!lines[i].trim()) continue
-              const values = lines[i].split(',').map((v) => v.trim())
-              const row: any = {}
-              headers.forEach((header, index) => {
-                row[header] = values[index] || ''
-              })
-              rows.push(row)
-            }
-          } else {
-            // Parse Excel
-            const workbook = XLSX.read(data, { type: 'array' })
-            const worksheet = workbook.Sheets[workbook.SheetNames[0]]
-            rows = XLSX.utils.sheet_to_json(worksheet, { defval: '' })
-          }
-
-          // Map rows to expected format
-          const employees = rows
-            .filter((row) => row.name && row.email)
-            .map((row) => ({
-              name: row.name || row.fullname || row.full_name || '',
-              email: row.email || row.email_address || '',
-              password: row.password || 'TempPassword123',
-              phone: row.phone || row.phonenumber || row.phone_number || undefined,
-              dob: row.dob || row.dateofbirth || row.date_of_birth || undefined,
-              gender: row.gender || undefined,
-              address: row.address || undefined,
-              maritalStatus: row.maritalstatus || row.marital_status || undefined,
-              externalId: row.externalid || row.external_id || undefined,
-            }))
-
-          resolve(employees)
-        } catch (err) {
-          reject(
-            new Error(
-              `Failed to parse file: ${err instanceof Error ? err.message : 'Unknown error'}`,
-            ),
-          )
-        }
-      }
-
-      reader.onerror = () => {
-        reject(new Error('Failed to read file'))
-      }
-
-      if (file.name.endsWith('.csv')) {
-        reader.readAsText(file)
-      } else {
-        reader.readAsArrayBuffer(file)
-      }
-    })
-  }
-
   const handleUpload = async () => {
     if (!file) {
       setLocalError('Please select a file')
@@ -138,7 +67,7 @@ export default function BulkUploadModal({
       setUploadResult(null)
 
       // Parse file
-      const employees = await parseFile(file)
+      const employees = await parseEmployeeFile(file)
 
       if (employees.length === 0) {
         setLocalError('No valid employees found in file')

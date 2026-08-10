@@ -1,6 +1,8 @@
 import React, { useState, useEffect } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import api from '../api'
+import { useAuth } from '../context/AuthContext'
+import { canManage } from '../constants/roles'
 
 type Props = { onSuccess?: (res:any) => void }
 
@@ -23,12 +25,12 @@ export default function SingleEntry(props: Props){
   const [depForm, setDepForm] = useState({ name:'', relation:'', dob:'', gender:'', coverageStart:'' })
 
   const navigate = useNavigate()
+  const { role } = useAuth()
   useEffect(()=>{
-    const r = localStorage.getItem('role') || ''
-    if (!String(r).toUpperCase().startsWith('HR')) {
-      navigate('/hr/employees')
+    if (!canManage(role)) {
+      navigate('/management/employees')
     }
-  }, [])
+  }, [role, navigate])
   const [searchParams] = useSearchParams()
   const editingId = searchParams.get('id') ? Number(searchParams.get('id')) : null
 
@@ -167,7 +169,7 @@ export default function SingleEntry(props: Props){
         setSuccessMessage('Employee ' + (editingId ? 'updated' : 'created') + ' successfully!')
         setTimeout(() => {
           if (onSuccess) onSuccess(res)
-          else navigate('/hr/employees')
+          else navigate('/management/employees')
         }, 1000)
       } else {
         const msg = 'Employee creation returned unexpected response'
@@ -328,7 +330,7 @@ export default function SingleEntry(props: Props){
         {/* Form Actions */}
         <div className="flex gap-3 pt-6 border-t border-slate-200">
           <button type="submit" className="flex-1 px-4 py-2.5 rounded-lg text-sm font-medium text-white bg-linear-to-r from-blue-600 to-blue-700 hover:from-blue-700 hover:to-blue-800 transition-all shadow-md disabled:opacity-50" disabled={isSubmitting}>{isSubmitting ? 'Saving...' : 'Confirm'}</button>
-          <button type="button" className="px-6 py-2.5 rounded-lg text-sm font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 transition-colors" onClick={()=>navigate('/hr/employees')}>Discard</button>
+          <button type="button" className="px-6 py-2.5 rounded-lg text-sm font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 transition-colors" onClick={()=>navigate('/management/employees')}>Discard</button>
         </div>
       </form>
 

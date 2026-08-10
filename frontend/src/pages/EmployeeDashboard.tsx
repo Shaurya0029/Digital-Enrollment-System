@@ -1,7 +1,6 @@
 import React, { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import api from '../api'
-import RequireRole from '../components/RequireRole'
 import { Building2, Users, Shield, Clock, FileText, Download, ChevronRight, HelpCircle, Loader } from 'lucide-react'
 
 interface Employee {
@@ -30,24 +29,19 @@ interface Policy {
 interface Dependent {
   id?: number
   name?: string
+  relation?: string
   relationship?: string
   status?: string
   policyId?: number
   dateOfBirth?: string
-}
-
-interface Activity {
-  id: number
-  type: 'enrollment' | 'update' | 'pending' | 'completed'
-  title: string
-  description: string
-  timestamp: string
+  createdAt?: string
 }
 
 export default function EmployeeDashboard(){
   const [employee, setEmployee] = useState<Employee | null>(null)
   const [policies, setPolicies] = useState<Policy[]>([])
   const [dependents, setDependents] = useState<Dependent[]>([])
+  const [companyName, setCompanyName] = useState('Your Company')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [pendingRequests, setPendingRequests] = useState(0)
@@ -55,6 +49,7 @@ export default function EmployeeDashboard(){
 
   useEffect(() => {
     loadDashboardData()
+    api.getCompany().then((c: any) => { if (c?.name) setCompanyName(c.name) }).catch(() => {})
   }, [])
 
   async function loadDashboardData() {
@@ -79,16 +74,9 @@ export default function EmployeeDashboard(){
       const employeeId = localStorage.getItem('employeeId')
       if (employeeId) {
         const depsRes: any = await api.getDependents(Number(employeeId)).catch(() => [])
-        if (Array.isArray(depsRes)) {
-          setDependents(depsRes)
-          // Count pending dependents (without policy assignment)
-          const pending = depsRes.filter((dep: Dependent) => !dep.policyId || dep.status === 'pending').length
-          setPendingRequests(pending)
-        } else if (depsRes?.data && Array.isArray(depsRes.data)) {
-          setDependents(depsRes.data)
-          const pending = depsRes.data.filter((dep: Dependent) => !dep.policyId || dep.status === 'pending').length
-          setPendingRequests(pending)
-        }
+        const depsList: Dependent[] = Array.isArray(depsRes) ? depsRes : (depsRes?.data && Array.isArray(depsRes.data) ? depsRes.data : [])
+        setDependents(depsList)
+        setPendingRequests(depsList.filter((dep) => dep.status === 'PENDING').length)
       }
     } catch (err) {
       console.error('Failed to load dashboard data:', err)
@@ -98,64 +86,47 @@ export default function EmployeeDashboard(){
     }
   }
 
+  function timeAgo(iso?: string) {
+    if (!iso) return ''
+    const ms = Date.now() - new Date(iso).getTime()
+    const days = Math.floor(ms / 86400000)
+    if (days <= 0) return 'Today'
+    if (days === 1) return 'Yesterday'
+    if (days < 30) return `${days} days ago`
+    return new Date(iso).toLocaleDateString()
+  }
+
+  // Real activity built from this employee's own dependent records — no
+  // invented events or fixed timestamps.
+  type Activity = { id: string; type: 'approved' | 'pending' | 'rejected'; description: string; timestamp?: string }
   const getActivityFeed = (): Activity[] => {
-    const feed: Activity[] = [
-      {
-        id: 1,
-        type: 'completed',
-        title: 'Insurance Enrollment Completed',
-        description: 'Your insurance enrollment for 2026 has been confirmed',
-        timestamp: 'Today at 9:30 AM'
-      },
-      {
-        id: 2,
-        type: 'update',
-        title: `Dependents Updated`,
-        description: `${dependents.length} dependent${dependents.length !== 1 ? 's' : ''} in your coverage`,
-        timestamp: 'January 28'
+    const feed: Activity[] = dependents.map((dep) => {
+      const relation = dep.relation || dep.relationship || 'dependent'
+      if (dep.status === 'PENDING') {
+        return { id: `dep-${dep.id}`, type: 'pending', description: `${dep.name} (${relation}) — policy request awaiting HR approval`, timestamp: dep.createdAt }
       }
-    ]
-
-    // Add pending request notification if there are pending dependents
-    if (pendingRequests > 0) {
-      feed.push({
-        id: 3,
-        type: 'pending',
-        title: 'Pending Policy Assignments',
-        description: `${pendingRequests} dependent${pendingRequests !== 1 ? 's' : ''} awaiting policy assignment`,
-        timestamp: 'Today'
-      })
-    }
-
-    feed.push(
-      {
-        id: 4,
-        type: 'enrollment',
-        title: 'Enrollment Period',
-        description: 'Annual benefits enrollment is currently active',
-        timestamp: 'January 15'
+      if (dep.status === 'REJECTED') {
+        return { id: `dep-${dep.id}`, type: 'rejected', description: `${dep.name} (${relation}) — policy request was rejected`, timestamp: dep.createdAt }
       }
-    )
-
-    return feed
+      return { id: `dep-${dep.id}`, type: 'approved', description: `${dep.name} (${relation}) added to your coverage`, timestamp: dep.createdAt }
+    })
+    return feed.sort((a, b) => new Date(b.timestamp || 0).getTime() - new Date(a.timestamp || 0).getTime())
   }
 
   const getActivityIcon = (type: string) => {
     switch(type) {
-      case 'completed': return '✓'
-      case 'update': return '●'
+      case 'approved': return '✓'
       case 'pending': return '⏳'
-      case 'enrollment': return '▶'
+      case 'rejected': return '✕'
       default: return '●'
     }
   }
 
   const getActivityColor = (type: string) => {
     switch(type) {
-      case 'completed': return '#10b981'
-      case 'update': return '#3b82f6'
+      case 'approved': return '#10b981'
       case 'pending': return '#f59e0b'
-      case 'enrollment': return '#8b5cf6'
+      case 'rejected': return '#ef4444'
       default: return '#6b7280'
     }
   }
@@ -199,7 +170,6 @@ Generated: ${new Date().toLocaleDateString()}
   }
 
   return (
-    <RequireRole role="EMPLOYEE">
       <div style={{ backgroundColor: '#f8fafc', minHeight: '100vh' }}>
         {loading && (
           <div style={{
@@ -212,7 +182,7 @@ Generated: ${new Date().toLocaleDateString()}
             zIndex: 50
           }}>
             <div style={{ backgroundColor: '#fff', borderRadius: '12px', padding: '32px', textAlign: 'center' }}>
-              <Loader size={40} style={{ margin: '0 auto 16px', animation: 'spin 1s linear infinite', color: '#6366f1' }} />
+              <Loader size={40} style={{ margin: '0 auto 16px', animation: 'spin 1s linear infinite', color: '#0e4a72' }} />
               <p style={{ color: '#6b7280', margin: 0 }}>Loading your dashboard...</p>
             </div>
           </div>
@@ -231,7 +201,7 @@ Generated: ${new Date().toLocaleDateString()}
           </div>
         )}
       <div style={{
-        background: 'linear-gradient(135deg, #6366f1 0%, #3b82f6 100%)',
+        background: 'linear-gradient(135deg, #0e4a72 0%, #0e4a72 100%)',
         color: '#fff',
         padding: '32px 24px',
         borderBottom: 'none'
@@ -308,13 +278,13 @@ Generated: ${new Date().toLocaleDateString()}
             boxShadow: '0 1px 3px rgba(0,0,0,0.05)'
           }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '12px' }}>
-              <div style={{ width: '40px', height: '40px', backgroundColor: '#e0e7ff', borderRadius: '8px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                <Building2 size={20} style={{ color: '#6366f1' }} />
+              <div style={{ width: '40px', height: '40px', backgroundColor: '#dbeafe', borderRadius: '8px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                <Building2 size={20} style={{ color: '#0e4a72' }} />
               </div>
               <span style={{ fontSize: '12px', fontWeight: '600', color: '#6b7280', textTransform: 'uppercase' }}>My Organization</span>
             </div>
             <p style={{ fontSize: '24px', fontWeight: '700', color: '#111827', margin: 0 }}>
-              {employee?.company || 'Your Company'}
+              {companyName}
             </p>
             <p style={{ fontSize: '13px', color: '#6b7280', margin: '8px 0 0 0' }}>Active Member</p>
           </div>
@@ -368,8 +338,8 @@ Generated: ${new Date().toLocaleDateString()}
             boxShadow: '0 1px 3px rgba(0,0,0,0.05)'
           }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '12px' }}>
-              <div style={{ width: '40px', height: '40px', backgroundColor: '#ede9fe', borderRadius: '8px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                <Clock size={20} style={{ color: '#8b5cf6' }} />
+              <div style={{ width: '40px', height: '40px', backgroundColor: '#dbeafe', borderRadius: '8px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                <Clock size={20} style={{ color: '#0e4a72' }} />
               </div>
               <span style={{ fontSize: '12px', fontWeight: '600', color: '#6b7280', textTransform: 'uppercase' }}>Pending Requests</span>
             </div>
@@ -502,54 +472,55 @@ Generated: ${new Date().toLocaleDateString()}
               </div>
 
               <div style={{ padding: '20px' }}>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-                  {getActivityFeed().map((activity, idx) => (
-                    <div key={activity.id} style={{ display: 'flex', gap: '16px' }}>
-                      {/* Timeline line */}
-                      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-                        <div
-                          style={{
-                            width: '32px',
-                            height: '32px',
-                            borderRadius: '50%',
-                            backgroundColor: getActivityColor(activity.type),
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            color: '#fff',
-                            fontWeight: 'bold',
-                            fontSize: '16px'
-                          }}
-                        >
-                          {getActivityIcon(activity.type)}
-                        </div>
-                        {idx < getActivityFeed().length - 1 && (
+                {getActivityFeed().length === 0 ? (
+                  <p style={{ fontSize: '13px', color: '#6b7280', margin: 0 }}>No activity yet — add a dependent to get started.</p>
+                ) : (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+                    {getActivityFeed().map((activity, idx, arr) => (
+                      <div key={activity.id} style={{ display: 'flex', gap: '16px' }}>
+                        {/* Timeline line */}
+                        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
                           <div
                             style={{
-                              width: '2px',
-                              height: '48px',
-                              backgroundColor: '#e5e7eb',
-                              margin: '8px 0'
+                              width: '32px',
+                              height: '32px',
+                              borderRadius: '50%',
+                              backgroundColor: getActivityColor(activity.type),
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              color: '#fff',
+                              fontWeight: 'bold',
+                              fontSize: '16px'
                             }}
-                          />
-                        )}
-                      </div>
+                          >
+                            {getActivityIcon(activity.type)}
+                          </div>
+                          {idx < arr.length - 1 && (
+                            <div
+                              style={{
+                                width: '2px',
+                                height: '48px',
+                                backgroundColor: '#e5e7eb',
+                                margin: '8px 0'
+                              }}
+                            />
+                          )}
+                        </div>
 
-                      {/* Activity content */}
-                      <div style={{ flex: 1, paddingTop: '4px' }}>
-                        <h4 style={{ fontSize: '14px', fontWeight: '700', color: '#111827', margin: '0 0 4px 0' }}>
-                          {activity.title}
-                        </h4>
-                        <p style={{ fontSize: '13px', color: '#6b7280', margin: '0 0 4px 0' }}>
-                          {activity.description}
-                        </p>
-                        <span style={{ fontSize: '12px', color: '#9ca3af' }}>
-                          {activity.timestamp}
-                        </span>
+                        {/* Activity content */}
+                        <div style={{ flex: 1, paddingTop: '4px' }}>
+                          <p style={{ fontSize: '13px', color: '#374151', margin: '0 0 4px 0', fontWeight: 600 }}>
+                            {activity.description}
+                          </p>
+                          <span style={{ fontSize: '12px', color: '#9ca3af' }}>
+                            {timeAgo(activity.timestamp)}
+                          </span>
+                        </div>
                       </div>
-                    </div>
-                  ))}
-                </div>
+                    ))}
+                  </div>
+                )}
               </div>
             </div>
           </div>
@@ -577,7 +548,7 @@ Generated: ${new Date().toLocaleDateString()}
                   onClick={() => navigate('/employee/dependents')}
                   style={{
                     padding: '12px 16px',
-                    backgroundColor: '#6366f1',
+                    backgroundColor: '#0e4a72',
                     color: '#fff',
                     border: 'none',
                     borderRadius: '8px',
@@ -590,10 +561,10 @@ Generated: ${new Date().toLocaleDateString()}
                     transition: 'all 0.2s'
                   }}
                   onMouseEnter={e => {
-                    e.currentTarget.style.backgroundColor = '#4f46e5'
+                    e.currentTarget.style.backgroundColor = '#082f4a'
                   }}
                   onMouseLeave={e => {
-                    e.currentTarget.style.backgroundColor = '#6366f1'
+                    e.currentTarget.style.backgroundColor = '#0e4a72'
                   }}
                 >
                   <span>Manage Dependents</span>
@@ -711,7 +682,7 @@ Generated: ${new Date().toLocaleDateString()}
 
             {/* Help Card */}
             <div style={{
-              backgroundColor: 'linear-gradient(135deg, #6366f1 0%, #3b82f6 100%)',
+              backgroundColor: 'linear-gradient(135deg, #0e4a72 0%, #0e4a72 100%)',
               borderRadius: '12px',
               padding: '16px',
               color: '#fff',
@@ -749,7 +720,6 @@ Generated: ${new Date().toLocaleDateString()}
         </div>
       </div>
       </div>
-    </RequireRole>
   )
 }
 

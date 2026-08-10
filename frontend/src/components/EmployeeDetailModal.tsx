@@ -139,7 +139,7 @@ export default function EmployeeDetailModal({ isOpen, employeeId, onClose, onRef
 
     try {
       setAssigning(true)
-      await api.assignPolicy(employee.id, Number(selectedPolicyId))
+      await api.assignPolicyToEmployees(Number(selectedPolicyId), [employee.id])
 
       // Update assigned policies list
       const assigned = availablePolicies.find(p => p.id === Number(selectedPolicyId))

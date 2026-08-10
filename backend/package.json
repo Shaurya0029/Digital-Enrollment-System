@@ -2,13 +2,13 @@
   "name": "backend",
   "version": "0.1.0",
   "private": true,
-  "main": "mock_server.js",
+  "main": "src/server.ts",
   "license": "MIT",
   "engines": {
     "node": "18.x"
   },
   "scripts": {
-    "start": "node dist/index.js",
+    "start": "node dist/server.js",
     "dev": "npx ts-node -r tsconfig-paths/register src/server.ts",
     "build": "tsc",
     "migrate:dev": "prisma migrate dev --name init",
@@ -19,26 +19,24 @@
   },
   "dependencies": {
     "@prisma/client": "^5.0.0",
-    "@trpc/server": "^11.0.0",
+    "bcrypt": "^5.1.1",
     "cors": "^2.8.5",
     "express": "^4.18.2",
-    "zod": "^4.3.6",
-    "bcrypt": "^5.1.0",
     "jsonwebtoken": "^9.0.0",
     "xlsx": "^0.18.5"
   },
   "devDependencies": {
-    "prisma": "^5.0.0",
-    "multer": "^1.4.4",
-    "csv-parse": "^5.0.0",
-    "ts-node": "^10.9.1",
-    "tsconfig-paths": "^3.14.0",
-    "@types/node": "^20.0.0",
-    "@types/express": "^4.17.17",
-    "@types/cors": "^2.8.13",
     "@types/bcrypt": "^5.0.0",
+    "@types/cors": "^2.8.13",
+    "@types/express": "^4.17.17",
     "@types/jsonwebtoken": "^9.0.2",
     "@types/multer": "^1.4.7",
+    "@types/node": "^20.0.0",
+    "csv-parse": "^5.0.0",
+    "multer": "^1.4.4",
+    "prisma": "^5.0.0",
+    "ts-node": "^10.9.1",
+    "tsconfig-paths": "^3.14.0",
     "typescript": "^5.2.2"
   }
 }

@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import api from '../api'
+import { useAuth } from '../context/AuthContext'
+import { canManage } from '../constants/roles'
 
 export default function EmployeePersonal({ employeeId: propEmployeeId, onClose }: { employeeId?: number|string, onClose?: ()=>void } = {}){
   const params = useParams()
@@ -13,7 +15,7 @@ export default function EmployeePersonal({ employeeId: propEmployeeId, onClose }
   const [form, setForm] = useState({ dob: '', address: '', maritalStatus: 'single', phone: '' })
   const [currentUserId, setCurrentUserId] = useState<number|null>(null)
   const [canEdit, setCanEdit] = useState(false)
-  const userRole = localStorage.getItem('role')
+  const { role: userRole } = useAuth()
 
   useEffect(()=>{
     setLoading(true)
@@ -43,10 +45,9 @@ export default function EmployeePersonal({ employeeId: propEmployeeId, onClose }
           setCanEdit(false)
         }
       } else {
-        // If viewing another employee, only HR can edit, employees can only view their own
+        // If viewing another employee, only management roles can edit; employees can only view their own
         const isOwnProfile = userRole === 'EMPLOYEE' && currUserId === idNum
-        const isHR = userRole === 'HR'
-        setCanEdit(isOwnProfile || isHR)
+        setCanEdit(isOwnProfile || canManage(userRole))
         
         return api.hrGetEmployee(idNum).then((res:any)=>{
           setEmployee(res)
@@ -87,7 +88,7 @@ export default function EmployeePersonal({ employeeId: propEmployeeId, onClose }
       if (res && (res.ok || res.employee || res.id)){
         alert('Saved')
         if (onClose) onClose()
-        else navigate('/hr/employees')
+        else navigate('/management/employees')
       } else if (res && res.error) {
         alert('Save failed: ' + (res.error || JSON.stringify(res)))
       } else {
@@ -106,7 +107,7 @@ export default function EmployeePersonal({ employeeId: propEmployeeId, onClose }
           <div className="muted-small">Please complete your personal details</div>
         </div>
         <div className="actions">
-          <button className="btn-ghost" onClick={()=>{ if (onClose) onClose(); else navigate('/hr/employees') }}>Back</button>
+          <button className="btn-ghost" onClick={()=>{ if (onClose) onClose(); else navigate('/management/employees') }}>Back</button>
         </div>
       </header>
 
@@ -137,7 +138,7 @@ export default function EmployeePersonal({ employeeId: propEmployeeId, onClose }
               <input placeholder="Phone number" value={form.phone} onChange={e=>setForm({...form, phone: e.target.value})} disabled={!canEdit} />
 
               <div style={{display:'flex',justifyContent:'flex-end',gap:8}}>
-                <button type="button" className="btn-ghost" onClick={()=>{ if (onClose) onClose(); else navigate('/hr/employees') }}>Back</button>
+                <button type="button" className="btn-ghost" onClick={()=>{ if (onClose) onClose(); else navigate('/management/employees') }}>Back</button>
                 {canEdit && (
                   <button type="submit" className="btn-primary" disabled={saving}>{saving ? 'Saving…' : 'Save'}</button>
                 )}

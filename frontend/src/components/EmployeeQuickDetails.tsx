@@ -110,7 +110,7 @@ export default function EmployeeQuickDetails({
                 width: '64px',
                 height: '64px',
                 borderRadius: '50%',
-                background: 'linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%)',
+                background: 'linear-gradient(135deg, #0e4a72 0%, #082f4a 100%)',
                 color: 'white',
                 display: 'flex',
                 alignItems: 'center',

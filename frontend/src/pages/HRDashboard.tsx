@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import api from '../api'
-import RequireRole from '../components/RequireRole'
 import {
   Users,
   Shield,
@@ -9,8 +8,6 @@ import {
   AlertCircle,
   Bell,
   FileText,
-  TrendingUp,
-  Calendar,
   ArrowRight,
   Loader,
 } from 'lucide-react'
@@ -28,11 +25,31 @@ import {
   ResponsiveContainer,
 } from 'recharts'
 
+const ACTIVITY_ICONS: Record<string, any> = {
+  employee_added: Users,
+  dependent_added: UserCheck,
+  dependent_pending: AlertCircle,
+  policy_assigned: Shield,
+}
+
+function timeAgo(iso: string) {
+  const ms = Date.now() - new Date(iso).getTime()
+  const mins = Math.floor(ms / 60000)
+  if (mins < 1) return 'Just now'
+  if (mins < 60) return `${mins} min${mins > 1 ? 's' : ''} ago`
+  const hours = Math.floor(mins / 60)
+  if (hours < 24) return `${hours} hour${hours > 1 ? 's' : ''} ago`
+  const days = Math.floor(hours / 24)
+  return `${days} day${days > 1 ? 's' : ''} ago`
+}
+
 export default function HRDashboard() {
   const navigate = useNavigate()
   const [employees, setEmployees] = useState<any[]>([])
   const [policies, setPolicies] = useState<any[]>([])
   const [dependents, setDependents] = useState<any[]>([])
+  const [pendingCount, setPendingCount] = useState(0)
+  const [activity, setActivity] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
@@ -40,25 +57,20 @@ export default function HRDashboard() {
     try {
       setLoading(true)
       setError(null)
-      
-      const empRes = await api.hrListEmployees().catch((err) => {
-        console.error('Failed to load employees:', err)
-        return []
-      })
-      
-      const polRes = await api.getPolicies().catch((err) => {
-        console.error('Failed to load policies:', err)
-        return []
-      })
-      
-      const depRes = await api.getDependents().catch((err) => {
-        console.error('Failed to load dependents:', err)
-        return []
-      })
-      
+
+      const [empRes, polRes, depRes, pendingRes, activityRes] = await Promise.all([
+        api.hrListEmployees().catch((err) => { console.error('Failed to load employees:', err); return [] }),
+        api.getPolicies().catch((err) => { console.error('Failed to load policies:', err); return [] }),
+        api.getDependents().catch((err) => { console.error('Failed to load dependents:', err); return [] }),
+        api.getPendingDependents().catch((err) => { console.error('Failed to load pending requests:', err); return [] }),
+        api.getRecentActivity().catch((err) => { console.error('Failed to load activity:', err); return [] }),
+      ])
+
       setEmployees(Array.isArray(empRes) ? empRes : empRes?.data || [])
       setPolicies(Array.isArray(polRes) ? polRes : polRes?.data || [])
       setDependents(Array.isArray(depRes) ? depRes : depRes?.data || [])
+      setPendingCount(Array.isArray(pendingRes) ? pendingRes.length : 0)
+      setActivity(Array.isArray(activityRes) ? activityRes : [])
     } catch (error) {
       console.error('Error loading dashboard data:', error)
       setError('Failed to load dashboard data. Please try refreshing the page.')
@@ -74,81 +86,66 @@ export default function HRDashboard() {
   // Calculate metrics from real data
   const totalEmployees = employees.length
   const activePolicies = policies.length
-  
-  // Enrolled members = count of dependents with active policies
-  const enrolledMembers = dependents.filter(d => d.policyId).length
-  
-  // Pending actions = incomplete enrollments or missing documents
-  const pendingActions = employees.filter(e => !e.user?.email || !e.dob).length
 
-  // Department data - distributed from employees
-  const departmentData = [
-    { name: 'Engineering', value: Math.max(1, Math.ceil(totalEmployees * 0.35)) },
-    { name: 'HR', value: Math.max(1, Math.ceil(totalEmployees * 0.15)) },
-    { name: 'Sales', value: Math.max(1, Math.ceil(totalEmployees * 0.25)) },
-    { name: 'Operations', value: Math.max(1, Math.ceil(totalEmployees * 0.25)) },
-  ]
+  // Enrolled members = count of dependents with an approved policy assignment
+  const enrolledMembers = dependents.filter(d => d.policyId && d.status !== 'REJECTED').length
 
-  // Monthly enrollment data - from dependents creation
-  const monthlyData = Array.from({ length: 6 }, (_, i) => {
-    const month = new Date(2025, i, 1).toLocaleDateString('en-US', { month: 'short' })
-    const enrollments = Math.max(5, Math.floor(dependents.length / 6) + Math.floor(Math.random() * 20))
-    return { month, enrollments }
-  })
+  // Pending actions = dependent enrollment/policy requests actually awaiting HR review
+  const pendingActions = pendingCount
 
-  // Recent activities - dynamically generated from data
-  const recentActivities = [
-    {
-      id: 1,
-      type: 'policy_assigned',
-      title: 'Policy Assigned',
-      description: `${activePolicies} active policies managing ${enrolledMembers} members`,
-      timestamp: '2 hours ago',
-      icon: Shield,
-    },
-    {
-      id: 2,
-      type: 'dependent_added',
-      title: 'Employee Count',
-      description: `Total of ${totalEmployees} employees in the system`,
-      timestamp: '4 hours ago',
-      icon: Users,
-    },
-    {
-      id: 3,
-      type: 'profile_updated',
-      title: 'Pending Actions',
-      description: `${pendingActions} action${pendingActions !== 1 ? 's' : ''} require attention`,
-      timestamp: '1 day ago',
-      icon: UserCheck,
-    },
-    {
-      id: 4,
-      type: 'enrollment_completed',
-      title: 'Enrollment Status',
-      description: `${Math.round((enrolledMembers / Math.max(1, totalEmployees)) * 100)}% enrollment rate achieved`,
-      timestamp: '2 days ago',
-      icon: TrendingUp,
-    },
-  ]
+  // Policy distribution — real counts of how many employees are on each policy,
+  // built from each employee's actual EmployeePolicy assignments.
+  const policyDistribution = (() => {
+    const counts = new Map<string, number>()
+    let unassigned = 0
+    for (const emp of employees) {
+      const assigned = Array.isArray(emp.policies) ? emp.policies : []
+      if (assigned.length === 0) {
+        unassigned++
+        continue
+      }
+      for (const ep of assigned) {
+        const name = ep.policy?.name || 'Unknown Policy'
+        counts.set(name, (counts.get(name) || 0) + 1)
+      }
+    }
+    const entries = Array.from(counts.entries()).map(([name, value]) => ({ name, value }))
+    if (unassigned > 0) entries.push({ name: 'Unassigned', value: unassigned })
+    return entries.length > 0 ? entries : [{ name: 'No employees yet', value: 1 }]
+  })()
 
-  const COLORS = ['#8b5cf6', '#3b82f6', '#10b981', '#f59e0b']
+  // Monthly employee enrollment trend — real counts of employees whose
+  // record was created in each of the last 6 months.
+  const monthlyData = (() => {
+    const now = new Date()
+    const months = Array.from({ length: 6 }, (_, i) => {
+      const d = new Date(now.getFullYear(), now.getMonth() - (5 - i), 1)
+      return { key: `${d.getFullYear()}-${d.getMonth()}`, month: d.toLocaleDateString('en-US', { month: 'short' }) }
+    })
+    const counts = new Map(months.map(m => [m.key, 0]))
+    for (const emp of employees) {
+      if (!emp.createdAt) continue
+      const d = new Date(emp.createdAt)
+      const key = `${d.getFullYear()}-${d.getMonth()}`
+      if (counts.has(key)) counts.set(key, (counts.get(key) || 0) + 1)
+    }
+    return months.map(m => ({ month: m.month, enrollments: counts.get(m.key) || 0 }))
+  })()
+
+  const COLORS = ['#0f6b5c', '#0e4a72', '#e0a94e', '#94a3b8', '#a8371f']
 
   if (loading) {
     return (
-      <RequireRole role="HR">
         <div className="flex items-center justify-center h-screen">
           <div className="text-center">
-            <Loader className="w-12 h-12 animate-spin mx-auto mb-4 text-purple-600" />
+            <Loader className="w-12 h-12 animate-spin mx-auto mb-4 text-blue-600" />
             <p className="text-slate-600">Loading dashboard...</p>
           </div>
         </div>
-      </RequireRole>
     )
   }
 
   return (
-    <RequireRole role="HR">
       <div className="hr-dashboard-container">
         {error && (
           <div className="mx-6 mt-6 p-4 bg-red-50 border border-red-200 rounded-lg text-red-700">
@@ -168,9 +165,9 @@ export default function HRDashboard() {
                   <FileText size={18} />
                   <span>Reports</span>
                 </button>
-                <button className="action-btn notification-btn">
+                <button className="action-btn notification-btn" onClick={() => navigate('/management/pending-requests')}>
                   <Bell size={18} />
-                  <span className="badge">3</span>
+                  {pendingCount > 0 && <span className="badge">{pendingCount}</span>}
                 </button>
               </div>
             </div>
@@ -182,10 +179,10 @@ export default function HRDashboard() {
           {/* Total Employees */}
           <div
             className="kpi-card cursor-pointer hover:shadow-xl transition-all duration-300 transform hover:-translate-y-1"
-            onClick={() => navigate('/hr/management')}
+            onClick={() => navigate('/management/employees-overview')}
             role="button"
             tabIndex={0}
-            onKeyDown={(e) => e.key === 'Enter' && navigate('/hr/management')}
+            onKeyDown={(e) => e.key === 'Enter' && navigate('/management/employees-overview')}
           >
             <div className="kpi-icon employees-icon">
               <Users size={24} />
@@ -202,10 +199,10 @@ export default function HRDashboard() {
           {/* Active Policies */}
           <div
             className="kpi-card cursor-pointer hover:shadow-xl transition-all duration-300 transform hover:-translate-y-1"
-            onClick={() => navigate('/hr/policies')}
+            onClick={() => navigate('/management/policies')}
             role="button"
             tabIndex={0}
-            onKeyDown={(e) => e.key === 'Enter' && navigate('/hr/policies')}
+            onKeyDown={(e) => e.key === 'Enter' && navigate('/management/policies')}
           >
             <div className="kpi-icon policies-icon">
               <Shield size={24} />
@@ -222,10 +219,10 @@ export default function HRDashboard() {
           {/* Enrolled Members */}
           <div
             className="kpi-card cursor-pointer hover:shadow-xl transition-all duration-300 transform hover:-translate-y-1"
-            onClick={() => navigate('/hr/members')}
+            onClick={() => navigate('/management/members')}
             role="button"
             tabIndex={0}
-            onKeyDown={(e) => e.key === 'Enter' && navigate('/hr/members')}
+            onKeyDown={(e) => e.key === 'Enter' && navigate('/management/members')}
           >
             <div className="kpi-icon members-icon">
               <UserCheck size={24} />
@@ -242,10 +239,10 @@ export default function HRDashboard() {
           {/* Pending Actions */}
           <div
             className="kpi-card cursor-pointer hover:shadow-xl transition-all duration-300 transform hover:-translate-y-1"
-            onClick={() => navigate('/hr/pending-requests')}
+            onClick={() => navigate('/management/pending-requests')}
             role="button"
             tabIndex={0}
-            onKeyDown={(e) => e.key === 'Enter' && navigate('/hr/pending-requests')}
+            onKeyDown={(e) => e.key === 'Enter' && navigate('/management/pending-requests')}
           >
             <div className="kpi-icon pending-icon">
               <AlertCircle size={24} />
@@ -265,14 +262,14 @@ export default function HRDashboard() {
           {/* Department Distribution Pie Chart */}
           <div className="chart-card">
             <div className="chart-header">
-              <h3>Employees by Department</h3>
-              <p className="chart-subtitle">Distribution across departments</p>
+              <h3>Employees by Policy</h3>
+              <p className="chart-subtitle">Real enrollment split across active policies</p>
             </div>
             <div className="chart-container">
               <ResponsiveContainer width="100%" height={300}>
                 <PieChart>
                   <Pie
-                    data={departmentData}
+                    data={policyDistribution}
                     cx="50%"
                     cy="50%"
                     labelLine={false}
@@ -281,7 +278,7 @@ export default function HRDashboard() {
                     fill="#8884d8"
                     dataKey="value"
                   >
-                    {departmentData.map((entry, index) => (
+                    {policyDistribution.map((entry, index) => (
                       <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
                     ))}
                   </Pie>
@@ -294,8 +291,8 @@ export default function HRDashboard() {
           {/* Monthly Enrollments Bar Chart */}
           <div className="chart-card">
             <div className="chart-header">
-              <h3>Monthly Insurance Enrollments</h3>
-              <p className="chart-subtitle">Enrollment trends over the last 6 months</p>
+              <h3>Monthly Employee Growth</h3>
+              <p className="chart-subtitle">New employees added over the last 6 months</p>
             </div>
             <div className="chart-container">
               <ResponsiveContainer width="100%" height={300}>
@@ -310,7 +307,7 @@ export default function HRDashboard() {
                       borderRadius: '8px',
                     }}
                   />
-                  <Bar dataKey="enrollments" fill="#8b5cf6" radius={[8, 8, 0, 0]} />
+                  <Bar dataKey="enrollments" fill="#0e4a72" radius={[8, 8, 0, 0]} />
                 </BarChart>
               </ResponsiveContainer>
             </div>
@@ -321,38 +318,37 @@ export default function HRDashboard() {
         <div className="recent-activity-section">
           <div className="activity-header">
             <h3>Recent Activity</h3>
-            <a href="#" className="view-all-link">
-              View All
-            </a>
           </div>
 
-          <div className="activity-timeline">
-            {recentActivities.map((activity, index) => {
-              const IconComponent = activity.icon
-              return (
-                <div key={activity.id} className="activity-item">
-                  <div className="activity-indicator">
-                    <div className="activity-dot"></div>
-                    {index < recentActivities.length - 1 && <div className="activity-line"></div>}
-                  </div>
-                  <div className="activity-content">
-                    <div className="activity-header-row">
-                      <div className="activity-icon-wrapper">
-                        <IconComponent size={16} />
-                      </div>
-                      <div className="activity-info">
-                        <h4 className="activity-title">{activity.title}</h4>
-                        <p className="activity-description">{activity.description}</p>
-                      </div>
+          {activity.length === 0 ? (
+            <p style={{ color: '#64748b', padding: '16px 0' }}>No recent activity yet.</p>
+          ) : (
+            <div className="activity-timeline">
+              {activity.map((item, index) => {
+                const IconComponent = ACTIVITY_ICONS[item.type] || FileText
+                return (
+                  <div key={item.id} className="activity-item">
+                    <div className="activity-indicator">
+                      <div className="activity-dot"></div>
+                      {index < activity.length - 1 && <div className="activity-line"></div>}
                     </div>
-                    <div className="activity-timestamp">{activity.timestamp}</div>
+                    <div className="activity-content">
+                      <div className="activity-header-row">
+                        <div className="activity-icon-wrapper">
+                          <IconComponent size={16} />
+                        </div>
+                        <div className="activity-info">
+                          <p className="activity-description">{item.description}</p>
+                        </div>
+                      </div>
+                      <div className="activity-timestamp">{timeAgo(item.timestamp)}</div>
+                    </div>
                   </div>
-                </div>
-              )
-            })}
-          </div>
+                )
+              })}
+            </div>
+          )}
         </div>
       </div>
-    </RequireRole>
   )
 }

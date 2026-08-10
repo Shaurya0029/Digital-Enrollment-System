@@ -7,7 +7,9 @@ datasource db {
   url      = "file:./dev.db"
 }
 
-// Use string-based role for SQLite compatibility
+// Use string-based role for SQLite compatibility (Prisma enums require Postgres/MySQL/Mongo).
+// Allowed values for `role` are defined in backend/src/constants/roles.ts:
+// ADMIN | SUPER_MANAGER | MANAGER | EMPLOYEE
 
 model User {
   id        Int       @id @default(autoincrement())
@@ -47,6 +49,10 @@ model Dependent {
   employee   Employee  @relation(fields: [employeeId], references: [id], onDelete: Cascade)
   policyId   Int?
   policy     Policy?   @relation(fields: [policyId], references: [id], onDelete: SetNull)
+  // Enrollment review state for the dependent's policy assignment.
+  // Allowed values: PENDING | APPROVED | REJECTED (see backend/src/constants/status.ts)
+  status          String   @default("APPROVED")
+  rejectionReason String?
   createdAt  DateTime  @default(now())
   updatedAt  DateTime  @updatedAt
 }
@@ -68,5 +74,19 @@ model EmployeePolicy {
   employeeId Int
   policy     Policy   @relation(fields: [policyId], references: [id], onDelete: Cascade)
   policyId   Int
+  createdAt  DateTime @default(now())
   @@unique([employeeId, policyId])
+}
+
+// Singleton row (always the lowest id) holding the employer's own company profile.
+model Company {
+  id              Int      @id @default(autoincrement())
+  name            String
+  address         String?
+  phone           String?
+  email           String?
+  taxId           String?
+  hrContactName   String?
+  hrContactEmail  String?
+  updatedAt       DateTime @updatedAt
 }

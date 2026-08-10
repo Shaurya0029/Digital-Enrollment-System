@@ -1,20 +1,12 @@
-import React, { useEffect } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
 import { Lock, ArrowLeft, Home } from 'lucide-react'
+import { useAuth } from '../context/AuthContext'
+import { ROLE_LABELS } from '../constants/roles'
 
 export default function Unauthorized(){
   const navigate = useNavigate()
   const location = useLocation()
-  const userRole = localStorage.getItem('role')
-  const token = localStorage.getItem('token')
-
-  useEffect(() => {
-    console.log('[Unauthorized Page] User attempted access:')
-    console.log('[Unauthorized Page] Path:', location.pathname)
-    console.log('[Unauthorized Page] Came from:', location.state?.from?.pathname || 'unknown')
-    console.log('[Unauthorized Page] User role:', userRole || 'NOT SET')
-    console.log('[Unauthorized Page] Token exists:', !!token)
-  }, [location, userRole, token])
+  const { role: userRole, token } = useAuth()
 
   return (
     <div style={{
@@ -22,7 +14,7 @@ export default function Unauthorized(){
       display: 'flex',
       alignItems: 'center',
       justifyContent: 'center',
-      background: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
+      background: 'linear-gradient(135deg, #0e4a72 0%, #082f4a 100%)',
       padding: '24px'
     }}>
       <div style={{
@@ -38,7 +30,7 @@ export default function Unauthorized(){
         <div style={{
           width: '80px',
           height: '80px',
-          background: 'linear-gradient(135deg, #f093fb 0%, #f5576c 100%)',
+          background: 'linear-gradient(135deg, #f87171 0%, #ef4444 100%)',
           borderRadius: '50%',
           display: 'flex',
           alignItems: 'center',
@@ -82,13 +74,13 @@ export default function Unauthorized(){
           <div style={{ marginBottom: '8px', fontWeight: '600' }}>❌ Access Issue:</div>
           <div style={{ lineHeight: '1.6' }}>
             <p style={{ margin: '4px 0' }}>
-              <strong>Your Role:</strong> {userRole ? userRole.toUpperCase() : 'NOT SET'}
+              <strong>Your Role:</strong> {userRole ? ROLE_LABELS[userRole] : 'NOT SET'}
             </p>
             <p style={{ margin: '4px 0' }}>
               <strong>Logged In:</strong> {token ? '✅ Yes' : '❌ No (Please login)'}
             </p>
             <p style={{ margin: '4px 0' }}>
-              <strong>Issue:</strong> {!token ? 'You are not logged in' : userRole === 'EMPLOYEE' ? 'Employees cannot access HR features' : 'Insufficient permissions'}
+              <strong>Issue:</strong> {!token ? 'You are not logged in' : 'Your role does not have access to this page'}
             </p>
           </div>
         </div>
@@ -110,7 +102,7 @@ export default function Unauthorized(){
             margin: '8px 0 0 0',
             paddingLeft: '20px'
           }}>
-            <li style={{ marginBottom: '4px' }}>You're trying to access an HR-only page as an Employee</li>
+            <li style={{ marginBottom: '4px' }}>You're trying to access a page your role doesn't have permission for</li>
             <li style={{ marginBottom: '4px' }}>Your user role doesn't match the required permissions</li>
             <li style={{ marginBottom: '4px' }}>Your session may have expired</li>
           </ul>
@@ -126,7 +118,7 @@ export default function Unauthorized(){
             onClick={() => navigate(-1)}
             style={{
               padding: '12px 24px',
-              background: 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
+              background: 'linear-gradient(135deg, #0e4a72 0%, #082f4a 100%)',
               color: 'white',
               border: 'none',
               borderRadius: '8px',
@@ -154,7 +146,7 @@ export default function Unauthorized(){
 
           <button
             onClick={() => {
-              const dashboardPath = userRole === 'HR' ? '/hr/dashboard' : '/employee/dashboard'
+              const dashboardPath = userRole === 'EMPLOYEE' ? '/employee/dashboard' : '/management/dashboard'
               navigate(dashboardPath)
             }}
             style={{

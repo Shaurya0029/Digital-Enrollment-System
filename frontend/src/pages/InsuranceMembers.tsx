@@ -1,7 +1,6 @@
 import React, { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import api from '../api'
-import RequireRole from '../components/RequireRole'
 import ConfirmDialog from '../components/ConfirmDialog'
 import {
   Plus,
@@ -250,7 +249,7 @@ export default function InsuranceMembers() {
   }
 
   return (
-    <RequireRole role="HR">
+    <>
       <div style={{ backgroundColor: '#f8fafc', minHeight: '100vh' }}>
         {loading && (
           <div style={{
@@ -263,7 +262,7 @@ export default function InsuranceMembers() {
             zIndex: 50
           }}>
             <div style={{ backgroundColor: '#fff', borderRadius: '12px', padding: '32px', textAlign: 'center' }}>
-              <Loader size={40} style={{ margin: '0 auto 16px', animation: 'spin 1s linear infinite', color: '#6366f1' }} />
+              <Loader size={40} style={{ margin: '0 auto 16px', animation: 'spin 1s linear infinite', color: '#0e4a72' }} />
               <p style={{ color: '#6b7280', margin: 0 }}>Loading members...</p>
             </div>
           </div>
@@ -271,7 +270,7 @@ export default function InsuranceMembers() {
 
         {/* Header */}
         <div style={{
-          background: 'linear-gradient(135deg, #6366f1 0%, #3b82f6 100%)',
+          background: 'linear-gradient(135deg, #0e4a72 0%, #0e4a72 100%)',
           color: '#fff',
           padding: '32px 24px',
           borderBottom: 'none'
@@ -286,7 +285,7 @@ export default function InsuranceMembers() {
               style={{
                 padding: '10px 16px',
                 backgroundColor: '#fff',
-                color: '#6366f1',
+                color: '#0e4a72',
                 border: 'none',
                 borderRadius: '8px',
                 fontSize: '14px',
@@ -336,8 +335,8 @@ export default function InsuranceMembers() {
               boxShadow: '0 1px 3px rgba(0,0,0,0.05)'
             }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '12px' }}>
-                <div style={{ width: '40px', height: '40px', backgroundColor: '#e0e7ff', borderRadius: '8px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                  <Users size={20} style={{ color: '#6366f1' }} />
+                <div style={{ width: '40px', height: '40px', backgroundColor: '#dbeafe', borderRadius: '8px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                  <Users size={20} style={{ color: '#0e4a72' }} />
                 </div>
                 <span style={{ fontSize: '12px', fontWeight: '600', color: '#6b7280', textTransform: 'uppercase' }}>Total Members</span>
               </div>
@@ -568,9 +567,9 @@ export default function InsuranceMembers() {
                                     }}
                                     style={{
                                       padding: '6px 12px',
-                                      backgroundColor: '#e0e7ff',
-                                      color: '#4f46e5',
-                                      border: '1px solid #c7d2fe',
+                                      backgroundColor: '#dbeafe',
+                                      color: '#082f4a',
+                                      border: '1px solid #bfdbfe',
                                       borderRadius: '6px',
                                       fontSize: '12px',
                                       fontWeight: '600',
@@ -578,10 +577,10 @@ export default function InsuranceMembers() {
                                       transition: 'all 0.2s'
                                     }}
                                     onMouseEnter={e => {
-                                      e.currentTarget.style.backgroundColor = '#c7d2fe'
+                                      e.currentTarget.style.backgroundColor = '#bfdbfe'
                                     }}
                                     onMouseLeave={e => {
-                                      e.currentTarget.style.backgroundColor = '#e0e7ff'
+                                      e.currentTarget.style.backgroundColor = '#dbeafe'
                                     }}
                                     disabled={isSaving}
                                   >
@@ -765,7 +764,7 @@ export default function InsuranceMembers() {
                 onClick={handleAddMember}
                 style={{
                   padding: '8px 16px',
-                  backgroundColor: '#6366f1',
+                  backgroundColor: '#0e4a72',
                   color: '#fff',
                   border: 'none',
                   borderRadius: '6px',
@@ -853,7 +852,7 @@ export default function InsuranceMembers() {
                 onClick={handleAssignPolicy}
                 style={{
                   padding: '8px 16px',
-                  backgroundColor: '#6366f1',
+                  backgroundColor: '#0e4a72',
                   color: '#fff',
                   border: 'none',
                   borderRadius: '6px',
@@ -884,6 +883,6 @@ export default function InsuranceMembers() {
           }}
         />
       )}
-    </RequireRole>
+    </>
   )
 }

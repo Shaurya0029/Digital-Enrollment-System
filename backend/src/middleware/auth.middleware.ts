@@ -1,5 +1,6 @@
 import { Request, Response, NextFunction } from "express";
 import jwt from "jsonwebtoken";
+import { JWT_SECRET } from "../constants/env";
 
 /**
  * Authentication Middleware
@@ -30,8 +31,7 @@ export const authenticate = (
   }
 
   try {
-    const secret = process.env.JWT_SECRET || 'dev_secret_change_me';
-    const decoded = jwt.verify(token, secret) as any;
+    const decoded = jwt.verify(token, JWT_SECRET) as any;
     
     console.log('[Auth Middleware] ✅ Token verified', {
       userId: decoded.userId,

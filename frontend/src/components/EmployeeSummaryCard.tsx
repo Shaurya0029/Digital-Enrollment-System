@@ -73,7 +73,7 @@ export default function EmployeeSummaryCard({ employee, isLoading }: EmployeeSum
         width: '80px',
         height: '80px',
         borderRadius: '8px',
-        background: 'linear-gradient(135deg, #7c3aed, #06b6d4)',
+        background: 'linear-gradient(135deg, #0e4a72, #0e4a72)',
         color: 'white',
         display: 'flex',
         alignItems: 'center',

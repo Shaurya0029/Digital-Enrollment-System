@@ -1,9 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import api from "../api";
+import { useAuth } from "../context/AuthContext";
+import { canManage } from "../constants/roles";
+import { parseEmployeeFile } from "../utils/parseEmployeeFile";
 
 export default function BulkImport() {
   const navigate = useNavigate();
+  const { role } = useAuth();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [file, setFile] = useState<File | null>(null);
@@ -11,14 +15,14 @@ export default function BulkImport() {
   const [error, setError] = useState<string | null>(null);
 
   /* ---------------- ROLE GUARD ---------------- */
+  // Redundant with the outer RoleGuard on the route, but kept as a local
+  // safety net (e.g. if this component is ever reused elsewhere).
 
   useEffect(() => {
-    const role = (localStorage.getItem("role") || "").toUpperCase();
-    // allow any HR-prefixed role (HR, HR_ADMIN, HR_MANAGER, etc.)
-    if (!role.startsWith("HR")) {
+    if (!canManage(role)) {
       navigate("/employee/dashboard", { replace: true });
     }
-  }, [navigate]);
+  }, [navigate, role]);
 
   /* ---------------- FILE HANDLING ---------------- */
 
@@ -26,7 +30,7 @@ export default function BulkImport() {
     const f = e.target.files?.[0];
     if (!f) return;
 
-    if (!f.name.endsWith(".csv") && !f.name.endsWith(".xlsx")) {
+    if (!f.name.endsWith(".csv") && !f.name.endsWith(".xlsx") && !f.name.endsWith(".xls")) {
       setError("Only CSV or Excel files allowed");
       return;
     }
@@ -47,13 +51,10 @@ export default function BulkImport() {
 
     setLoading(true);
     try {
-      const formData = new FormData();
-      formData.append("file", file);
+      const rows = await parseEmployeeFile(file);
+      if (rows.length === 0) throw new Error("No valid employee rows found in file (need at least name + email columns)");
 
-      const res: any = await api.request("/hr/employee/bulk", {
-        method: "POST",
-        body: formData,
-      });
+      const res: any = await api.hrBulkCreate(rows);
 
       if (!res) throw new Error('No response from server')
       if (res.error) throw new Error(res.error)
@@ -64,7 +65,7 @@ export default function BulkImport() {
       if (created > 0) {
         const msg = `Employees imported successfully: ${created}` + (errors.length ? `\nSkipped ${errors.length} items.` : '')
         alert(msg)
-        navigate("/hr/employees");
+        navigate("/management/employees");
       } else {
         // created 0 -> surface server errors
         const reason = res.error || (errors.length ? JSON.stringify(errors.slice(0,5)) : 'No employees created')
@@ -84,7 +85,7 @@ export default function BulkImport() {
     setError(null)
     setLoading(false)
     // navigate back if this component was opened via route
-    try { navigate("/hr/employees") } catch {}
+    try { navigate("/management/employees") } catch {}
     // also notify parent modal containers to close (EmployeesPage listens for this)
     try { window.dispatchEvent(new CustomEvent('bulk-modal-close')) } catch {}
   }
@@ -94,7 +95,7 @@ export default function BulkImport() {
   return (
     <div
       className="fixed inset-0 bg-black/40 flex items-center justify-center z-50"
-      onClick={() => navigate("/hr/employees")}
+      onClick={() => navigate("/management/employees")}
     >
       <div
         className="bg-white rounded-xl w-full max-w-lg shadow-xl"
@@ -128,7 +129,7 @@ export default function BulkImport() {
             <input
               ref={fileInputRef}
               type="file"
-              accept=".csv,.xlsx"
+              accept=".csv,.xlsx,.xls"
               hidden
               onChange={handleFileChange}
             />

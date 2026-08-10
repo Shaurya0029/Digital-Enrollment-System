@@ -255,7 +255,7 @@ export default function EditDependentModal({ isOpen, dependent, onClose, onSubmi
               style={{
                 flex: 1,
                 padding: '10px 16px',
-                background: isLoading ? '#bfdbfe' : '#0b63ff',
+                background: isLoading ? '#bfdbfe' : '#0e4a72',
                 border: 'none',
                 borderRadius: '8px',
                 color: 'white',
@@ -268,7 +268,7 @@ export default function EditDependentModal({ isOpen, dependent, onClose, onSubmi
                 if (!isLoading) e.currentTarget.style.background = '#0a51cc'
               }}
               onMouseLeave={(e) => {
-                if (!isLoading) e.currentTarget.style.background = '#0b63ff'
+                if (!isLoading) e.currentTarget.style.background = '#0e4a72'
               }}
             >
               {isLoading ? 'Updating...' : 'Update Dependent'}

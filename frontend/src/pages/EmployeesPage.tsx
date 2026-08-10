@@ -5,6 +5,8 @@ import ConfirmDialog from '../components/ConfirmDialog'
 import SingleEntry from './SingleEntry'
 import EmployeePersonal from './EmployeePersonal'
 import EmployeeDetailModal from '../components/EmployeeDetailModal'
+import { useAuth } from '../context/AuthContext'
+import { canManage } from '../constants/roles'
 import { Plus, Search, FileText, Users, CheckCircle, Clock, Shield, ChevronRight, Edit2, Trash2, Download } from 'lucide-react'
 
 export default function EmployeesPage(){
@@ -32,7 +34,7 @@ export default function EmployeesPage(){
   const [selectedPolicyForAssign, setSelectedPolicyForAssign] = useState<number | null>(null)
   const [showEnrollmentApprovalModal, setShowEnrollmentApprovalModal] = useState(false)
   const navigate = useNavigate()
-  const [role, setRole] = useState<string>(localStorage.getItem('role') || '')
+  const { role } = useAuth()
   const [policyFilter, setPolicyFilter] = useState('')
   const [statusFilter, setStatusFilter] = useState('')
   const [policies, setPolicies] = useState<any[]>([])
@@ -165,12 +167,6 @@ export default function EmployeesPage(){
 
   useEffect(()=>{ load(); loadPolicies() }, [])
 
-  useEffect(()=>{
-    const onAuth = () => setRole(localStorage.getItem('role') || '')
-    window.addEventListener('auth-change', onAuth)
-    return () => window.removeEventListener('auth-change', onAuth)
-  }, [])
-
   useEffect(()=>{ if (selectedId) loadEmployee(selectedId) }, [selectedId])
 
   async function handleAddDependent(e:any){
@@ -279,7 +275,7 @@ export default function EmployeesPage(){
                   }}
                 />
               </div>
-              {String(role || '').toUpperCase().startsWith('HR') ? (
+              {canManage(role) ? (
                 <button
                   onClick={() => setShowSingleModal(true)}
                   style={{
@@ -287,7 +283,7 @@ export default function EmployeesPage(){
                     alignItems: 'center',
                     gap: '8px',
                     padding: '10px 16px',
-                    backgroundColor: '#6366f1',
+                    backgroundColor: '#0e4a72',
                     color: '#fff',
                     border: 'none',
                     borderRadius: '8px',
@@ -296,8 +292,8 @@ export default function EmployeesPage(){
                     cursor: 'pointer',
                     transition: 'background-color 0.2s'
                   }}
-                  onMouseEnter={e => e.currentTarget.style.backgroundColor = '#4f46e5'}
-                  onMouseLeave={e => e.currentTarget.style.backgroundColor = '#6366f1'}
+                  onMouseEnter={e => e.currentTarget.style.backgroundColor = '#082f4a'}
+                  onMouseLeave={e => e.currentTarget.style.backgroundColor = '#0e4a72'}
                 >
                   <Plus size={18} />
                   Add Member
@@ -310,7 +306,7 @@ export default function EmployeesPage(){
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '16px' }}>
             <div style={{ backgroundColor: '#fff', padding: '16px', borderRadius: '12px', border: '1px solid #e5e7eb' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '8px' }}>
-                <Users size={20} style={{ color: '#6366f1' }} />
+                <Users size={20} style={{ color: '#0e4a72' }} />
                 <span style={{ fontSize: '12px', fontWeight: '600', color: '#6b7280', textTransform: 'uppercase' }}>Total Members</span>
               </div>
               <p style={{ fontSize: '28px', fontWeight: '700', color: '#111827', margin: 0 }}>{stats.total}</p>
@@ -334,7 +330,7 @@ export default function EmployeesPage(){
 
             <div style={{ backgroundColor: '#fff', padding: '16px', borderRadius: '12px', border: '1px solid #e5e7eb' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '8px' }}>
-                <Clock size={20} style={{ color: '#8b5cf6' }} />
+                <Clock size={20} style={{ color: '#0e4a72' }} />
                 <span style={{ fontSize: '12px', fontWeight: '600', color: '#6b7280', textTransform: 'uppercase' }}>Pending Enrollment</span>
               </div>
               <p style={{ fontSize: '28px', fontWeight: '700', color: '#111827', margin: 0 }}>{stats.pending}</p>
@@ -349,7 +345,7 @@ export default function EmployeesPage(){
               onClick={() => setFilter('all')}
               style={{
                 padding: '8px 16px',
-                backgroundColor: filter === 'all' ? '#6366f1' : '#fff',
+                backgroundColor: filter === 'all' ? '#0e4a72' : '#fff',
                 color: filter === 'all' ? '#fff' : '#6b7280',
                 border: filter === 'all' ? 'none' : '1px solid #d1d5db',
                 borderRadius: '8px',
@@ -365,7 +361,7 @@ export default function EmployeesPage(){
               onClick={() => setFilter('active')}
               style={{
                 padding: '8px 16px',
-                backgroundColor: filter === 'active' ? '#6366f1' : '#fff',
+                backgroundColor: filter === 'active' ? '#0e4a72' : '#fff',
                 color: filter === 'active' ? '#fff' : '#6b7280',
                 border: filter === 'active' ? 'none' : '1px solid #d1d5db',
                 borderRadius: '8px',
@@ -381,7 +377,7 @@ export default function EmployeesPage(){
               onClick={() => setFilter('with-dependents')}
               style={{
                 padding: '8px 16px',
-                backgroundColor: filter === 'with-dependents' ? '#6366f1' : '#fff',
+                backgroundColor: filter === 'with-dependents' ? '#0e4a72' : '#fff',
                 color: filter === 'with-dependents' ? '#fff' : '#6b7280',
                 border: filter === 'with-dependents' ? 'none' : '1px solid #d1d5db',
                 borderRadius: '8px',
@@ -431,7 +427,7 @@ export default function EmployeesPage(){
                   onClick={() => setSelectedId(emp.id)}
                   style={{
                     backgroundColor: '#fff',
-                    border: selectedId === emp.id ? '2px solid #6366f1' : '1px solid #e5e7eb',
+                    border: selectedId === emp.id ? '2px solid #0e4a72' : '1px solid #e5e7eb',
                     borderRadius: '12px',
                     padding: '16px',
                     cursor: 'pointer',
@@ -448,7 +444,7 @@ export default function EmployeesPage(){
                         width: '48px',
                         height: '48px',
                         borderRadius: '50%',
-                        backgroundColor: '#6366f1',
+                        backgroundColor: '#0e4a72',
                         color: '#fff',
                         display: 'flex',
                         alignItems: 'center',
@@ -500,8 +496,8 @@ export default function EmployeesPage(){
                       <span
                         style={{
                           padding: '4px 8px',
-                          backgroundColor: '#ede9fe',
-                          color: '#6d28d9',
+                          backgroundColor: '#dbeafe',
+                          color: '#082f4a',
                           borderRadius: '6px',
                           fontSize: '12px',
                           fontWeight: '600'
@@ -565,7 +561,7 @@ export default function EmployeesPage(){
                     >
                       Manage
                     </button>
-                    {String(role || '').toUpperCase().startsWith('HR') ? (
+                    {canManage(role) ? (
                       <button
                         onClick={e => {
                           e.stopPropagation()
@@ -646,7 +642,7 @@ export default function EmployeesPage(){
                             gap: '8px'
                           }}
                         >
-                          <Shield size={16} style={{ color: '#6366f1', flexShrink: 0 }} />
+                          <Shield size={16} style={{ color: '#0e4a72', flexShrink: 0 }} />
                           {p.name || 'Policy'}
                         </div>
                       ))
@@ -757,7 +753,7 @@ export default function EmployeesPage(){
                           style={{
                             flex: 1,
                             padding: '8px 12px',
-                            backgroundColor: '#0284c7',
+                            backgroundColor: '#082f4a',
                             color: '#fff',
                             border: 'none',
                             borderRadius: '6px',
@@ -779,8 +775,8 @@ export default function EmployeesPage(){
                           style={{
                             flex: 1,
                             padding: '8px 12px',
-                            backgroundColor: '#e0e7ff',
-                            color: '#4f46e5',
+                            backgroundColor: '#dbeafe',
+                            color: '#082f4a',
                             border: 'none',
                             borderRadius: '6px',
                             fontSize: '13px',
@@ -812,7 +808,7 @@ export default function EmployeesPage(){
                   style={{
                     width: '100%',
                     padding: '10px 16px',
-                    backgroundColor: '#8b5cf6',
+                    backgroundColor: '#0e4a72',
                     color: '#fff',
                     border: 'none',
                     borderRadius: '8px',
@@ -821,8 +817,8 @@ export default function EmployeesPage(){
                     cursor: 'pointer',
                     transition: 'background-color 0.2s'
                   }}
-                  onMouseEnter={e => e.currentTarget.style.backgroundColor = '#7c3aed'}
-                  onMouseLeave={e => e.currentTarget.style.backgroundColor = '#8b5cf6'}
+                  onMouseEnter={e => e.currentTarget.style.backgroundColor = '#0e4a72'}
+                  onMouseLeave={e => e.currentTarget.style.backgroundColor = '#0e4a72'}
                 >
                   📋 Assign Policy
                 </button>
@@ -850,7 +846,7 @@ export default function EmployeesPage(){
                   style={{
                     width: '100%',
                     padding: '10px 16px',
-                    backgroundColor: '#6366f1',
+                    backgroundColor: '#0e4a72',
                     color: '#fff',
                     border: 'none',
                     borderRadius: '8px',
@@ -859,8 +855,8 @@ export default function EmployeesPage(){
                     cursor: 'pointer',
                     transition: 'background-color 0.2s'
                   }}
-                  onMouseEnter={e => e.currentTarget.style.backgroundColor = '#4f46e5'}
-                  onMouseLeave={e => e.currentTarget.style.backgroundColor = '#6366f1'}
+                  onMouseEnter={e => e.currentTarget.style.backgroundColor = '#082f4a'}
+                  onMouseLeave={e => e.currentTarget.style.backgroundColor = '#0e4a72'}
                 >
                   + Add Dependent
                 </button>
@@ -1088,7 +1084,7 @@ export default function EmployeesPage(){
                   style={{
                     flex: 1,
                     padding: '10px 16px',
-                    backgroundColor: '#8b5cf6',
+                    backgroundColor: '#0e4a72',
                     color: '#fff',
                     border: 'none',
                     borderRadius: '8px',

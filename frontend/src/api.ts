@@ -6,20 +6,20 @@ async function request(path: string, opts: RequestInit = {}){
   if (token) headers.set('Authorization', `Bearer ${token}`)
   const res = await fetch(API_BASE + path, {...opts, headers})
   const text = await res.text()
-  
+
   // Handle unauthorized / forbidden centrally: clear token and notify app
   if (res.status === 401 || res.status === 403) {
     // Only clear token and redirect on actual auth failures (not on resource access issues)
     // Check if this is truly an authentication error vs authorization error
     const isAuthFailure = res.status === 401 || (res.status === 403 && path !== '/me' && !path.includes('dependents'))
-    
+
     if (isAuthFailure) {
       localStorage.removeItem('token')
       localStorage.removeItem('role')
       localStorage.removeItem('employeeId')
       window.dispatchEvent(new Event('auth-change'))
     }
-    
+
     // Try to parse JSON error body to surface a readable message
     try {
       const parsed = JSON.parse(text)
@@ -32,16 +32,9 @@ async function request(path: string, opts: RequestInit = {}){
   try { return JSON.parse(text) } catch { return text }
 }
 
-export async function login(emailOrId:string, password:string, role:string){
-  return request('/auth/login', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ emailOrId, password, role }) })
-}
-
-export async function requestOtp(email:string, role?:string){
-  return request('/auth/request-otp', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ email, role }) })
-}
-
-export async function verifyOtp(email:string, code:string, role?:string){
-  return request('/auth/verify-otp', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ email, code, role }) })
+// Single unified login — role is derived server-side from the account, never sent by the client.
+export async function login(emailOrId:string, password:string){
+  return request('/auth/login', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ emailOrId, password }) })
 }
 
 export async function getPolicies(){
@@ -50,11 +43,6 @@ export async function getPolicies(){
 
 export async function getPolicy(id:number){
   return request(`/policies/${id}`)
-}
-
-export async function hrRegister(payload:any){
-  // demo wrapper for HR registration — backend route may differ
-  return request('/auth/register', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(payload) })
 }
 
 export async function createPolicy(payload:{policyNumber:string,name:string,description?:string}){
@@ -81,12 +69,14 @@ export async function changePassword(payload:{currentPassword:string,newPassword
   return request('/auth/change-password', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(payload) })
 }
 
+// Employee management (ADMIN / SUPER_MANAGER / MANAGER) — all hit the single
+// consolidated /employees resource on the backend.
 export async function hrListEmployees(){
-  return request('/hr/employees')
+  return request('/employees')
 }
 
 export async function hrGetEmployee(id:number){
-  return request(`/hr/employees/${id}`)
+  return request(`/employees/${id}`)
 }
 
 export async function getDependents(employeeId?:number){
@@ -95,15 +85,15 @@ export async function getDependents(employeeId?:number){
 }
 
 export async function hrCreateEmployee(payload:any){
-  return request('/hr/employee', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(payload) })
+  return request('/employees', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(payload) })
 }
 
 export async function hrUpdateEmployee(id:number, payload:any){
-  return request(`/hr/employee/${id}`, { method: 'PUT', headers: {'Content-Type':'application/json'}, body: JSON.stringify(payload) })
+  return request(`/employees/${id}`, { method: 'PUT', headers: {'Content-Type':'application/json'}, body: JSON.stringify(payload) })
 }
 
 export async function hrBulkCreate(payload:any[]){
-  return request('/hr/employee/bulk', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(payload) })
+  return request('/employees/bulk', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(payload) })
 }
 
 export async function getEmployees(){
@@ -119,7 +109,7 @@ export async function deleteEmployee(id:number){
 }
 
 export async function hrDeleteEmployee(id:number){
-  return request(`/hr/employee/${id}`, { method: 'DELETE' })
+  return request(`/employees/${id}`, { method: 'DELETE' })
 }
 
 export async function createDependent(employeeId:number, payload:any){
@@ -138,34 +128,43 @@ export async function updateEmployee(id:number, payload:any){
   return request(`/employees/${id}`, { method: 'PUT', headers: {'Content-Type':'application/json'}, body: JSON.stringify(payload) })
 }
 
-export async function assignPolicy(dependentIdOrEmployeeId:number, policyIdOrPayload:number | any){
-  // Handle both dependent and employee policy assignment
-  if (typeof policyIdOrPayload === 'number') {
-    // Employee policy assignment (legacy)
-    return request(`/employees/${dependentIdOrEmployeeId}/policies/${policyIdOrPayload}`, { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({}) })
-  } else {
-    // Dependent policy assignment
-    const payload = policyIdOrPayload
-    return request(`/dependents/${dependentIdOrEmployeeId}/policy`, { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(payload) })
-  }
+export async function assignPolicy(dependentId:number, payload:{policyId:string|number}){
+  // Dependent policy request: management assigns immediately, an employee's
+  // own request lands as PENDING until HR approves it (see backend /dependents/:id/policy).
+  return request(`/dependents/${dependentId}/policy`, { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ policyId: payload.policyId }) })
 }
 
-export async function uploadDependentDocument(dependentId:number, file:File){
-  const formData = new FormData()
-  formData.append('file', file)
-  const headers = new Headers()
-  const token = localStorage.getItem('token')
-  if (token) headers.set('Authorization', `Bearer ${token}`)
-  const res = await fetch(`${API_BASE}/dependents/${dependentId}/document`, { method: 'POST', headers, body: formData })
-  const text = await res.text()
-  if (res.status === 401 || res.status === 403) {
-    localStorage.removeItem('token')
-    localStorage.removeItem('role')
-    localStorage.removeItem('employeeId')
-    window.dispatchEvent(new Event('auth-change'))
-    throw new Error('Access denied')
-  }
-  try { return JSON.parse(text) } catch { return text }
+export async function assignPolicyToEmployees(policyId:number, employeeIds:number[]){
+  return request(`/policies/${policyId}/assign`, { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ employeeIds }) })
 }
 
-export default { request, login, requestOtp, verifyOtp, getPolicies, getPolicy, createPolicy, updatePolicy, deletePolicy, getMe, updateProfile, changePassword, hrRegister, hrListEmployees, hrGetEmployee, getDependents, hrCreateEmployee, hrUpdateEmployee, hrDeleteEmployee, createDependent, updateDependent, deleteDependent, hrBulkCreate, updateEmployee, assignPolicy, getEmployees, getEmployeeById, deleteEmployee, uploadDependentDocument }
+export async function setDependentStatus(dependentId:number, status:'APPROVED'|'REJECTED', rejectionReason?:string){
+  return request(`/dependents/${dependentId}/status`, { method: 'PUT', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ status, rejectionReason }) })
+}
+
+export async function getPendingDependents(){
+  return request('/dependents?status=PENDING')
+}
+
+export async function getRecentActivity(){
+  return request('/activity')
+}
+
+export async function getCompany(){
+  return request('/company')
+}
+
+export async function saveCompany(payload:any){
+  return request('/company', { method: 'PUT', headers: {'Content-Type':'application/json'}, body: JSON.stringify(payload) })
+}
+
+// User account / role management (ADMIN only)
+export async function listUsers(){
+  return request('/users')
+}
+
+export async function updateUserRole(id:number, role:string){
+  return request(`/users/${id}/role`, { method: 'PUT', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ role }) })
+}
+
+export default { request, login, getPolicies, getPolicy, createPolicy, updatePolicy, deletePolicy, getMe, updateProfile, changePassword, hrListEmployees, hrGetEmployee, getDependents, hrCreateEmployee, hrUpdateEmployee, hrDeleteEmployee, createDependent, updateDependent, deleteDependent, hrBulkCreate, updateEmployee, assignPolicy, assignPolicyToEmployees, setDependentStatus, getPendingDependents, getRecentActivity, getCompany, saveCompany, getEmployees, getEmployeeById, deleteEmployee, listUsers, updateUserRole }

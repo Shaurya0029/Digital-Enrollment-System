@@ -87,7 +87,7 @@ export default function EmployeeList({
                 width: '36px',
                 height: '36px',
                 borderRadius: '50%',
-                background: 'linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%)',
+                background: 'linear-gradient(135deg, #0e4a72 0%, #082f4a 100%)',
                 color: 'white',
                 display: 'flex',
                 alignItems: 'center',
@@ -120,7 +120,7 @@ export default function EmployeeList({
               transition: 'color 0.2s',
             }}
             onMouseEnter={(e) => {
-              ;(e.target as HTMLButtonElement).style.color = '#3b82f6'
+              ;(e.target as HTMLButtonElement).style.color = '#0e4a72'
             }}
             onMouseLeave={(e) => {
               ;(e.target as HTMLButtonElement).style.color = '#9ca3af'
@@ -140,7 +140,7 @@ export default function EmployeeList({
             backgroundColor: '#f3f4f6',
             border: '1px solid #e5e7eb',
             borderRadius: '6px',
-            color: '#3b82f6',
+            color: '#0e4a72',
             fontSize: '13px',
             fontWeight: 500,
             cursor: 'pointer',

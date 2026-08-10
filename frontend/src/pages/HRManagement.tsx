@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import api from '../api'
+import { useAuth } from '../context/AuthContext'
+import { canManage as canManageRole, canWrite as canWriteRole } from '../constants/roles'
 import PolicyModal from '../components/PolicyModal'
 import ConfirmDialog from '../components/ConfirmDialog'
 import EmployeeDetailModal from '../components/EmployeeDetailModal'
@@ -45,7 +47,7 @@ interface Employee {
 }
 
 export default function HRManagement() {
-  const [company, setCompany] = useState<any>({ name: 'Prisha Inc.', industry: 'Technology', address: 'N/A', hrContact: 'hr@prisha.com' })
+  const [company, setCompany] = useState<any>({ name: '', address: '', phone: '', hrContactName: '', hrContactEmail: '' })
   const [policies, setPolicies] = useState<Policy[]>([])
   const [employees, setEmployees] = useState<Employee[]>([])
   const [selectedPolicy, setSelectedPolicy] = useState<Policy | null>(null)
@@ -72,14 +74,17 @@ export default function HRManagement() {
   const [policiesError, setPoliciesError] = useState('')
   const [policyModalError, setPolicyModalError] = useState('')
   
-  // Get user role
-  const userRole = localStorage.getItem('role')
+  // Employee/dependent management (ADMIN, SUPER_MANAGER, MANAGER) vs
+  // policy/org-settings write access (ADMIN, SUPER_MANAGER only).
+  const { role } = useAuth()
+  const canManage = canManageRole(role)
+  const canWrite = canWriteRole(role)
 
   async function loadPolicies() {
     try {
       setLoadingPolicies(true)
       setPoliciesError('')
-      console.log('[HRManagement] Loading policies, userRole:', userRole)
+      console.log('[HRManagement] Loading policies, role:', role)
       
       const res: any = await api.getPolicies()
       console.log('[HRManagement] Policies loaded:', res)
@@ -124,11 +129,10 @@ export default function HRManagement() {
       setLoadingEmployees(true)
       setEmployeesError('')
       const token = localStorage.getItem('token')
-      const userRole = localStorage.getItem('role')
-      
+
       console.log('[HRManagement] Loading employees...', {
         hasToken: !!token,
-        userRole,
+        role,
         timestamp: new Date().toISOString()
       })
       
@@ -305,20 +309,28 @@ export default function HRManagement() {
 
   useEffect(() => {
     console.log('[HRManagement] Component mounted')
-    console.log('[HRManagement] User role:', userRole)
+    console.log('[HRManagement] User role:', role)
     const token = localStorage.getItem('token')
     console.log('[HRManagement] Token exists:', !!token)
     
-    const c = localStorage.getItem('company')
-    if (c) setCompany(JSON.parse(c))
+    api.getCompany().then((c: any) => { if (c) setCompany(c) }).catch(() => {})
     loadPolicies()
     loadEmployees()
   }, [])
 
-  function saveCompany() {
-    localStorage.setItem('company', JSON.stringify(company))
-    setEditingCompany(false)
+  async function saveCompany() {
+    try {
+      const saved = await api.saveCompany(company)
+      setCompany(saved)
+      setEditingCompany(false)
+    } catch (err: any) {
+      alert(`Failed to save company profile: ${err.message}`)
+    }
   }
+
+  const companyCompleteness = Math.round(
+    (['name', 'address', 'phone', 'hrContactName', 'hrContactEmail'].filter(k => company[k] && String(company[k]).trim()).length / 5) * 100
+  )
 
   return (
     <div className="hr-management-container">
@@ -329,18 +341,18 @@ export default function HRManagement() {
             <h1 className="header-title">HR Management</h1>
           </div>
           <div className="header-actions">
-            {userRole === 'HR' ? (
+            {canManage ? (
               <>
-                <button 
-                  className="action-btn secondary" 
+                <button
+                  className="action-btn secondary"
                   onClick={() => setMemberEntryModalOpen(true)}
                   title="Add a new employee"
                 >
                   <Plus size={16} />
                   <span>Add Member</span>
                 </button>
-                <button 
-                  className="action-btn secondary" 
+                <button
+                  className="action-btn secondary"
                   onClick={() => setBulkUploadModalOpen(true)}
                   title="Import employees in bulk"
                 >
@@ -351,18 +363,18 @@ export default function HRManagement() {
             ) : (
               <div style={{ padding: '8px 12px', backgroundColor: '#fef3c7', border: '1px solid #fcd34d', borderRadius: '8px', color: '#92400e', fontSize: '13px', fontWeight: '500', display: 'flex', alignItems: 'center', gap: '6px' }}>
                 <Shield size={14} />
-                <span>HR access required</span>
+                <span>Management access required</span>
               </div>
             )}
-            <button 
-              className="action-btn secondary" 
+            <button
+              className="action-btn secondary"
               onClick={() => alert('Reports (demo)')}
               title="View analytics and reports"
             >
               <FileText size={16} />
               <span>Reports</span>
             </button>
-            {userRole === 'HR' && (
+            {canManage && (
               <button 
                 className="action-btn secondary" 
                 onClick={() => alert('Settings (demo)')}
@@ -444,24 +456,24 @@ export default function HRManagement() {
                     />
                   </div>
                   <div className="form-group">
-                    <label>Industry</label>
+                    <label>Phone</label>
                     <input
-                      value={company.industry}
-                      onChange={e => setCompany({ ...company, industry: e.target.value })}
+                      value={company.phone || ''}
+                      onChange={e => setCompany({ ...company, phone: e.target.value })}
                     />
                   </div>
                   <div className="form-group">
                     <label>Address</label>
                     <input
-                      value={company.address}
+                      value={company.address || ''}
                       onChange={e => setCompany({ ...company, address: e.target.value })}
                     />
                   </div>
                   <div className="form-group">
                     <label>HR Contact Email</label>
                     <input
-                      value={company.hrContact}
-                      onChange={e => setCompany({ ...company, hrContact: e.target.value })}
+                      value={company.hrContactEmail || ''}
+                      onChange={e => setCompany({ ...company, hrContactEmail: e.target.value })}
                     />
                   </div>
                   <div className="form-actions">
@@ -473,25 +485,21 @@ export default function HRManagement() {
                 <div className="card-content">
                   <div className="info-group">
                     <label>Company Name</label>
-                    <p>{company.name}</p>
-                  </div>
-                  <div className="info-group">
-                    <label>Industry</label>
-                    <p>{company.industry}</p>
+                    <p>{company.name || 'Not set'}</p>
                   </div>
                   <div className="info-group">
                     <label>Employees</label>
-                    <p className="text-lg font-bold text-purple-600">{employees.length}</p>
+                    <p className="text-lg font-bold text-blue-600">{employees.length}</p>
                   </div>
                   <div className="info-group">
                     <label>HR Contact</label>
-                    <p className="text-sm">{company.hrContact}</p>
+                    <p className="text-sm">{company.hrContactEmail || 'Not set'}</p>
                   </div>
                   <div className="progress-bar">
-                    <div className="progress-fill" style={{ width: '75%' }}></div>
+                    <div className="progress-fill" style={{ width: `${companyCompleteness}%` }}></div>
                   </div>
-                  <p className="text-xs text-slate-500">Profile 75% complete</p>
-                  {userRole === 'HR' && (
+                  <p className="text-xs text-slate-500">Profile {companyCompleteness}% complete</p>
+                  {canWrite && (
                     <button className="btn btn-ghost w-full mt-4" onClick={() => setEditingCompany(true)}>
                       <Edit2 size={16} />
                       Edit Profile
@@ -506,7 +514,7 @@ export default function HRManagement() {
               <div className="policies-header">
                 <h3 className="policies-title">Policies</h3>
                 <div className="policies-actions">
-                  {userRole === 'HR' && (
+                  {canWrite && (
                     <button 
                       className="policies-add-btn" 
                       onClick={openAddPolicyModal}
@@ -522,7 +530,7 @@ export default function HRManagement() {
                 <div className="policies-empty-state">
                   <Shield className="policies-empty-icon" size={40} />
                   <p className="policies-empty-text">No policies yet</p>
-                  {userRole === 'HR' && (
+                  {canWrite && (
                     <button 
                       className="btn btn-sm btn-primary" 
                       onClick={openAddPolicyModal}
@@ -572,7 +580,7 @@ export default function HRManagement() {
                             >
                               View Members
                             </button>
-                            {userRole === 'HR' && (
+                            {canWrite && (
                               <>
                                 <span style={{ color: '#e5e7eb', margin: '0 4px' }}>•</span>
                                 <button 
@@ -598,7 +606,7 @@ export default function HRManagement() {
 
                   {policies.length > 5 && (
                     <div className="policies-view-all">
-                      <a href="/hr/policies" className="policies-view-all-link">
+                      <a href="/management/policies" className="policies-view-all-link">
                         View all policies
                         <span>→</span>
                       </a>
@@ -615,7 +623,7 @@ export default function HRManagement() {
             <EmployeeManagement
               employees={filteredEmployees}
               isLoading={loadingEmployees}
-              userRole={userRole || undefined}
+              canManage={canManage}
               onEdit={handleEmployeeEdit}
               onDelete={openEmployeeDeleteConfirm}
             />

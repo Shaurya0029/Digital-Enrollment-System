@@ -71,7 +71,7 @@ export default function DependentTable({
             cursor: 'pointer'
           }}
           onMouseEnter={(e) => {
-            e.currentTarget.style.borderColor = '#0b63ff'
+            e.currentTarget.style.borderColor = '#0e4a72'
             e.currentTarget.style.boxShadow = '0 2px 8px rgba(11, 99, 255, 0.1)'
           }}
           onMouseLeave={(e) => {
@@ -135,7 +135,7 @@ export default function DependentTable({
                   }}
                   onMouseEnter={(e) => {
                     e.currentTarget.style.background = '#e5e7eb'
-                    e.currentTarget.style.borderColor = '#0b63ff'
+                    e.currentTarget.style.borderColor = '#0e4a72'
                   }}
                   onMouseLeave={(e) => {
                     e.currentTarget.style.background = '#f3f4f6'

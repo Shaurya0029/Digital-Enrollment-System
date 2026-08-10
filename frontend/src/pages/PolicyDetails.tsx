@@ -22,8 +22,8 @@ export default function PolicyDetails(){
       <header className="page-header">
         <div className="left-banner"><div className="sub">Base • HR</div><h1>Policy Details</h1></div>
         <div className="actions">
-          <button className="btn-ghost" onClick={()=>navigate('/hr/employees')}>Add Employee</button>
-          <button className="btn-primary" onClick={()=>navigate('/hr/employees/bulk')}>Bulk Upload</button>
+          <button className="btn-ghost" onClick={()=>navigate('/management/employees')}>Add Employee</button>
+          <button className="btn-primary" onClick={()=>navigate('/management/employees/bulk')}>Bulk Upload</button>
         </div>
       </header>
 
@@ -38,8 +38,8 @@ export default function PolicyDetails(){
               <p className="muted-small">(No detailed coverage fields in demo)</p>
 
               <div style={{marginTop:12}}>
-                <button className="btn-primary" onClick={()=>navigate('/hr/employees')}>Add Employee</button>
-                <button className="btn-ghost" onClick={()=>navigate('/hr/employees/bulk')} style={{marginLeft:8}}>Bulk Upload</button>
+                <button className="btn-primary" onClick={()=>navigate('/management/employees')}>Add Employee</button>
+                <button className="btn-ghost" onClick={()=>navigate('/management/employees/bulk')} style={{marginLeft:8}}>Bulk Upload</button>
                 <button className="btn-ghost" onClick={()=>navigate(`/policies/${id}/enrol`)} style={{marginLeft:8}}>Enrol Employees</button>
               </div>
 

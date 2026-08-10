@@ -134,7 +134,7 @@ export default function AssignPolicyModal({
               <option value="">-- Choose a policy --</option>
               {policies && policies.map((policy: any) => (
                 <option key={policy.id} value={policy.id}>
-                  {policy.name || policy.policyName} - {policy.planType || 'Standard'}
+                  {policy.name} ({policy.policyNumber})
                 </option>
               ))}
             </select>
@@ -150,18 +150,22 @@ export default function AssignPolicyModal({
             }}>
               <div style={{fontWeight: '600', color: '#0f172a', marginBottom: '8px'}}>Policy Details:</div>
               <div style={{display: 'grid', gap: '8px', color: '#4b5563'}}>
-                {selectedPolicyData.name && (
-                  <div><strong>Name:</strong> {selectedPolicyData.name || selectedPolicyData.policyName}</div>
+                <div><strong>Name:</strong> {selectedPolicyData.name}</div>
+                <div><strong>Policy Number:</strong> {selectedPolicyData.policyNumber}</div>
+                {selectedPolicyData.description && (
+                  <div><strong>Description:</strong> {selectedPolicyData.description}</div>
                 )}
-                {selectedPolicyData.planType && (
-                  <div><strong>Plan Type:</strong> {selectedPolicyData.planType}</div>
-                )}
-                {selectedPolicyData.coverage && (
-                  <div><strong>Coverage:</strong> {selectedPolicyData.coverage}</div>
-                )}
-                {selectedPolicyData.premium && (
-                  <div><strong>Premium:</strong> ₹{selectedPolicyData.premium}</div>
-                )}
+              </div>
+              <div style={{
+                marginTop: '10px',
+                padding: '8px 10px',
+                background: '#fef3c7',
+                border: '1px solid #fde68a',
+                borderRadius: '6px',
+                color: '#92400e',
+                fontSize: '13px'
+              }}>
+                This request will need HR approval before the policy takes effect.
               </div>
             </div>
           )}
@@ -192,7 +196,7 @@ export default function AssignPolicyModal({
                 padding: '8px 16px',
                 border: 'none',
                 borderRadius: '8px',
-                background: selectedPolicy ? '#0b63ff' : '#d1d5db',
+                background: selectedPolicy ? '#0e4a72' : '#d1d5db',
                 color: 'white',
                 fontWeight: '500',
                 cursor: isLoading || !selectedPolicy ? 'not-allowed' : 'pointer',

@@ -1,4 +1,3 @@
-import React from 'react'
 import { Routes, Route, Navigate } from 'react-router-dom'
 import Login from '../pages/Login'
 import HRDashboard from '../pages/HRDashboard'
@@ -16,10 +15,12 @@ import EmployeeDashboard from '../pages/EmployeeDashboard'
 import EmployeeDependents from '../pages/EmployeeDependents'
 import EmployeeProfile from '../pages/EmployeeProfile'
 import CompanyProfile from '../pages/CompanyProfile'
+import ManageUsers from '../pages/ManageUsers'
 import Unauthorized from '../pages/Unauthorized'
 import Layout from '../components/Layout'
-import ProtectedRoute from '../components/ProtectedRoute'
-import HRProtectedRoute from '../components/HRProtectedRoute'
+import RoleGuard from '../components/RoleGuard'
+
+const MANAGEMENT_ROLES = ['ADMIN', 'SUPER_MANAGER', 'MANAGER'] as const
 
 export default function AppRoutes(){
   return (
@@ -29,101 +30,86 @@ export default function AppRoutes(){
       <Route path="/unauthorized" element={<Unauthorized/>} />
       <Route path="/" element={<Navigate to="/login" replace />} />
 
-      {/* HR Protected Routes - Wrapped with HRProtectedRoute */}
-      <Route element={<HRProtectedRoute />}>
-        {/* HR Dashboard & Management */}
-        <Route path="/hr/dashboard" element={
+      {/* Management routes: ADMIN / SUPER_MANAGER / MANAGER */}
+      <Route element={<RoleGuard allowedRoles={[...MANAGEMENT_ROLES]} />}>
+        <Route path="/management/dashboard" element={
           <Layout><HRDashboard/></Layout>
         } />
 
-        <Route path="/hr/management" element={
+        <Route path="/management/employees-overview" element={
           <Layout><HRManagement/></Layout>
         } />
 
-        <Route path="/employee-management" element={
-          <Layout><HRManagement/></Layout>
-        } />
-
-        {/* HR Employee Management */}
-        <Route path="/hr/employees" element={
+        <Route path="/management/employees" element={
           <Layout><EmployeesPage/></Layout>
         } />
 
-        <Route path="/hr/employees/single" element={
+        <Route path="/management/employees/single" element={
           <Layout><SingleEntry/></Layout>
         } />
 
-        <Route path="/hr/employees/bulk" element={
+        <Route path="/management/employees/bulk" element={
           <Layout><BulkImport/></Layout>
         } />
 
-        <Route path="/hr/employees/bulk/success" element={
+        <Route path="/management/employees/bulk/success" element={
           <Layout><BulkSuccess/></Layout>
         } />
 
-        {/* HR Policy Management */}
-        <Route path="/hr/policies" element={
+        <Route path="/management/policies" element={
           <Layout><PolicyList/></Layout>
         } />
 
-        <Route path="/hr/policies/:id" element={
+        <Route path="/management/policies/:id" element={
           <Layout><PolicyDetails/></Layout>
         } />
 
-        {/* HR Insurance Members */}
-        <Route path="/hr/members" element={
+        <Route path="/management/members" element={
           <Layout><InsuranceMembers/></Layout>
         } />
 
-        {/* HR Requests & Reports */}
-        <Route path="/hr/pending-requests" element={
+        <Route path="/management/pending-requests" element={
           <Layout><HRPendingRequests/></Layout>
         } />
 
-        <Route path="/hr/pending" element={
-          <Layout><HRPendingRequests/></Layout>
-        } />
-
-        <Route path="/hr/reports" element={
+        <Route path="/management/reports" element={
           <Layout><HRReports/></Layout>
         } />
 
-        {/* HR Company Settings */}
-        <Route path="/company" element={
+        <Route path="/management/company" element={
           <Layout><CompanyProfile/></Layout>
         } />
       </Route>
 
-      {/* Employee Protected Routes */}
-      <Route path="/employee/dashboard" element={
-        <ProtectedRoute allowedRoles={['EMPLOYEE']}>
+      {/* Admin-only: user account / role management */}
+      <Route element={<RoleGuard allowedRoles={['ADMIN']} />}>
+        <Route path="/management/users" element={
+          <Layout><ManageUsers/></Layout>
+        } />
+      </Route>
+
+      {/* Employee self-service routes */}
+      <Route element={<RoleGuard allowedRoles={['EMPLOYEE']} />}>
+        <Route path="/employee/dashboard" element={
           <Layout><EmployeeDashboard/></Layout>
-        </ProtectedRoute>
-      } />
+        } />
 
-      <Route path="/employee/profile" element={
-        <ProtectedRoute allowedRoles={['EMPLOYEE']}>
+        <Route path="/employee/profile" element={
           <Layout><EmployeeProfile/></Layout>
-        </ProtectedRoute>
-      } />
+        } />
 
-      <Route path="/employee" element={
-        <ProtectedRoute allowedRoles={['EMPLOYEE']}>
+        <Route path="/employee" element={
           <Layout><EmployeeProfile/></Layout>
-        </ProtectedRoute>
-      } />
+        } />
 
-      <Route path="/employee/dependents" element={
-        <ProtectedRoute allowedRoles={['EMPLOYEE']}>
+        <Route path="/employee/dependents" element={
           <Layout><EmployeeDependents/></Layout>
-        </ProtectedRoute>
-      } />
+        } />
 
-      <Route path="/employee/policies" element={
-        <ProtectedRoute allowedRoles={['EMPLOYEE']}>
+        <Route path="/employee/policies" element={
           <Layout><PolicyList/></Layout>
-        </ProtectedRoute>
-      } />
+        } />
+      </Route>
 
       {/* Catch-all - Redirect to login */}
       <Route path="*" element={<Navigate to="/" replace />} />

@@ -1,147 +1,42 @@
-import { useEffect, useRef, useState } from 'react'
+import { useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Eye, EyeOff, Lock, Mail, Shield, Users, FileText, CheckCircle } from 'lucide-react'
-import api from '../api'
+import { Eye, EyeOff, Lock, Mail, Users, FileText, CheckCircle } from 'lucide-react'
+import { useAuth } from '../context/AuthContext'
 
-type Role = 'HR' | 'EMPLOYEE'
-
-interface LoginResponse {
-  token?: string
-  role?: string
-  error?: string
-}
-
-function normalizeRole(raw?: string | null): Role | undefined {
-  if (!raw) return undefined
-  const u = String(raw).toUpperCase()
-  if (u.startsWith('HR')) return 'HR'
-  if (u.startsWith('EMP')) return 'EMPLOYEE'
-  return undefined
-}
+const ACCENT = '#0e4a72'
+const ACCENT_DARK = '#082f4a'
 
 export default function Login(): JSX.Element {
   const navigate = useNavigate()
-  const emailRef = useRef<HTMLInputElement | null>(null)
-  const passwordRef = useRef<HTMLInputElement | null>(null)
+  const { login } = useAuth()
 
-  const [email, setEmail] = useState<string>('')
-  const [password, setPassword] = useState<string>('')
-  const [selectedRole, setSelectedRole] = useState<Role>('EMPLOYEE')
-  const [remember, setRemember] = useState<boolean>(false)
-  const [loading, setLoading] = useState<boolean>(false)
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [remember, setRemember] = useState(false)
+  const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [showPassword, setShowPassword] = useState<boolean>(false)
+  const [showPassword, setShowPassword] = useState(false)
 
-
-  // OTP state (HR only)
-  const [otpMode, setOtpMode] = useState<boolean>(false)
-  const [otpSent, setOtpSent] = useState<boolean>(false)
-  const [otpCode, setOtpCode] = useState<string>('')
-  const [otpLoading, setOtpLoading] = useState<boolean>(false)
-
-  useEffect(() => {
-    try {
-      if (emailRef.current?.value && !email) setEmail(emailRef.current.value)
-      if (passwordRef.current?.value && !password) setPassword(passwordRef.current.value)
-    } catch {}
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
-
-  async function handleLogin(e?: React.FormEvent): Promise<void> {
-    if (e) e.preventDefault()
+  async function handleLogin(e: FormEvent): Promise<void> {
+    e.preventDefault()
     setError(null)
     setLoading(true)
     try {
-      const emailVal = (email && email.trim()) || emailRef.current?.value?.trim() || ''
-      const passwordVal = password || passwordRef.current?.value || ''
-      if (!emailVal || !passwordVal) {
+      if (!email.trim() || !password) {
         setError('Email/Employee ID and password are required')
         return
       }
 
-      if (!email) setEmail(emailVal)
-      if (!password) setPassword(passwordVal)
-
-      const res = (await api.login(emailVal, passwordVal, selectedRole)) as LoginResponse
-      console.log('Login response:', res)
-      if (!res || !res.token) {
-        const errorMsg = res?.error || 'Invalid credentials'
-        console.error('Login error:', errorMsg)
-        setError(errorMsg)
-        return
-      }
-
-      const serverRole = normalizeRole(res.role)
-      const effectiveRole: Role = serverRole || selectedRole
-
-      localStorage.setItem('token', res.token)
-      localStorage.setItem('role', String(effectiveRole))
+      const { role } = await login(email.trim(), password)
       if (remember) localStorage.setItem('remember', '1')
 
-      try {
-        const me = (await api.getMe()) as { employee?: { id?: number } } | unknown
-        if (typeof me === 'object' && me !== null && 'employee' in (me as any)) {
-          const maybe = me as { employee?: { id?: number } }
-          if (maybe.employee?.id) localStorage.setItem('employeeId', String(maybe.employee.id))
-        }
-      } catch {
-        // non-fatal
-      }
-
-      window.dispatchEvent(new Event('auth-change'))
-
-      if (effectiveRole === 'HR') navigate('/hr/dashboard', { replace: true })
-      else navigate('/employee/dashboard', { replace: true })
+      if (role === 'EMPLOYEE') navigate('/employee/dashboard', { replace: true })
+      else navigate('/management/dashboard', { replace: true })
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : String(err)
       setError(message || 'Login failed')
     } finally {
       setLoading(false)
-    }
-  }
-
-  async function requestOtp(): Promise<void> {
-    setError(null)
-    if (selectedRole !== 'HR') { setError('OTP is available only for HR'); return }
-    const emailVal = (email && email.trim()) || emailRef.current?.value?.trim() || ''
-    if (!emailVal) { setError('Enter email first'); return }
-
-    setOtpLoading(true)
-    try {
-      const r = (await api.requestOtp(emailVal, 'HR')) as { ok?: boolean; error?: string } | undefined
-      if (r?.ok) setOtpSent(true)
-      else setError(r?.error || 'Failed to send OTP')
-    } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : String(err)
-      setError(message || 'OTP request failed')
-    } finally {
-      setOtpLoading(false)
-    }
-  }
-
-  async function verifyOtpAndRedirect(): Promise<void> {
-    setError(null)
-    if (selectedRole !== 'HR') { setError('OTP is available only for HR'); return }
-    const emailVal = (email && email.trim()) || emailRef.current?.value?.trim() || ''
-    if (!emailVal || !otpCode) { setError('Email and OTP are required'); return }
-
-    setOtpLoading(true)
-    try {
-      const resp = (await api.verifyOtp(emailVal, otpCode, 'HR')) as LoginResponse
-      if (!resp || !resp.token) { setError(resp?.error || 'OTP verify failed'); return }
-
-      const serverRole = normalizeRole(resp.role)
-      if (serverRole && serverRole !== 'HR') { setError(`Role mismatch: account role is ${resp.role}`); return }
-
-      localStorage.setItem('token', resp.token)
-      localStorage.setItem('role', (serverRole || 'HR'))
-      window.dispatchEvent(new Event('auth-change'))
-      navigate('/hr/dashboard', { replace: true })
-    } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : String(err)
-      setError(message || 'OTP verify failed')
-    } finally {
-      setOtpLoading(false)
     }
   }
 
@@ -181,7 +76,7 @@ export default function Login(): JSX.Element {
               <div style={{
                 width: '40px',
                 height: '40px',
-                background: 'linear-gradient(135deg, #6366f1 0%, #3b82f6 100%)',
+                background: ACCENT,
                 borderRadius: '8px',
                 display: 'flex',
                 alignItems: 'center',
@@ -190,11 +85,11 @@ export default function Login(): JSX.Element {
                 fontWeight: '700',
                 fontSize: '20px'
               }}>
-                P
+                DE
               </div>
               <div>
-                <div style={{ fontSize: '18px', fontWeight: '700', color: '#111827' }}>Prisha Policy</div>
-                <div style={{ fontSize: '11px', color: '#6b7280', fontWeight: '600', textTransform: 'uppercase' }}>Digital Enrollment</div>
+                <div style={{ fontSize: '18px', fontWeight: '700', color: '#111827' }}>Digital Enrollment System</div>
+                <div style={{ fontSize: '11px', color: '#6b7280', fontWeight: '600', textTransform: 'uppercase' }}>Employee Insurance Portal</div>
               </div>
             </div>
 
@@ -214,55 +109,6 @@ export default function Login(): JSX.Element {
             }}>
               Sign in to access your dashboard
             </p>
-
-            {/* Role Selector Tabs */}
-            <div style={{
-              display: 'flex',
-              gap: '12px',
-              marginBottom: '32px',
-              backgroundColor: '#f3f4f6',
-              padding: '6px',
-              borderRadius: '10px'
-            }}>
-              <button
-                onClick={() => setSelectedRole('HR')}
-                style={{
-                  flex: 1,
-                  padding: '10px 16px',
-                  borderRadius: '8px',
-                  fontSize: '14px',
-                  fontWeight: '600',
-                  border: 'none',
-                  cursor: 'pointer',
-                  transition: 'all 0.3s',
-                  backgroundColor: selectedRole === 'HR' ? '#fff' : 'transparent',
-                  color: selectedRole === 'HR' ? '#6366f1' : '#6b7280',
-                  boxShadow: selectedRole === 'HR' ? '0 2px 8px rgba(99, 102, 241, 0.2)' : 'none'
-                }}
-              >
-                <Shield size={16} style={{ display: 'inline', marginRight: '6px', verticalAlign: 'middle' }} />
-                HR
-              </button>
-              <button
-                onClick={() => setSelectedRole('EMPLOYEE')}
-                style={{
-                  flex: 1,
-                  padding: '10px 16px',
-                  borderRadius: '8px',
-                  fontSize: '14px',
-                  fontWeight: '600',
-                  border: 'none',
-                  cursor: 'pointer',
-                  transition: 'all 0.3s',
-                  backgroundColor: selectedRole === 'EMPLOYEE' ? '#fff' : 'transparent',
-                  color: selectedRole === 'EMPLOYEE' ? '#3b82f6' : '#6b7280',
-                  boxShadow: selectedRole === 'EMPLOYEE' ? '0 2px 8px rgba(59, 130, 246, 0.2)' : 'none'
-                }}
-              >
-                <Users size={16} style={{ display: 'inline', marginRight: '6px', verticalAlign: 'middle' }} />
-                Employee
-              </button>
-            </div>
 
             {/* Login Form */}
             <form onSubmit={handleLogin} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
@@ -291,12 +137,12 @@ export default function Login(): JSX.Element {
                     pointerEvents: 'none'
                   }} />
                   <input
-                    ref={emailRef}
                     type="text"
                     value={email}
                     onChange={e => setEmail(e.target.value)}
-                    placeholder={selectedRole === 'HR' ? 'hr@example.com' : 'employee@example.com'}
+                    placeholder="you@example.com"
                     required
+                    autoFocus
                     style={{
                       width: '100%',
                       padding: '12px 12px 12px 44px',
@@ -308,8 +154,8 @@ export default function Login(): JSX.Element {
                       boxSizing: 'border-box'
                     }}
                     onFocus={e => {
-                      e.currentTarget.style.borderColor = selectedRole === 'HR' ? '#6366f1' : '#3b82f6'
-                      e.currentTarget.style.boxShadow = `0 0 0 3px ${selectedRole === 'HR' ? 'rgba(99, 102, 241, 0.1)' : 'rgba(59, 130, 246, 0.1)'}`
+                      e.currentTarget.style.borderColor = ACCENT
+                      e.currentTarget.style.boxShadow = `0 0 0 3px rgba(37, 99, 235, 0.12)`
                     }}
                     onBlur={e => {
                       e.currentTarget.style.borderColor = '#e5e7eb'
@@ -344,7 +190,6 @@ export default function Login(): JSX.Element {
                     pointerEvents: 'none'
                   }} />
                   <input
-                    ref={passwordRef}
                     type={showPassword ? 'text' : 'password'}
                     value={password}
                     onChange={e => setPassword(e.target.value)}
@@ -361,8 +206,8 @@ export default function Login(): JSX.Element {
                       boxSizing: 'border-box'
                     }}
                     onFocus={e => {
-                      e.currentTarget.style.borderColor = selectedRole === 'HR' ? '#6366f1' : '#3b82f6'
-                      e.currentTarget.style.boxShadow = `0 0 0 3px ${selectedRole === 'HR' ? 'rgba(99, 102, 241, 0.1)' : 'rgba(59, 130, 246, 0.1)'}`
+                      e.currentTarget.style.borderColor = ACCENT
+                      e.currentTarget.style.boxShadow = `0 0 0 3px rgba(37, 99, 235, 0.12)`
                     }}
                     onBlur={e => {
                       e.currentTarget.style.borderColor = '#e5e7eb'
@@ -415,7 +260,7 @@ export default function Login(): JSX.Element {
                       width: '18px',
                       height: '18px',
                       cursor: 'pointer',
-                      accentColor: selectedRole === 'HR' ? '#6366f1' : '#3b82f6'
+                      accentColor: ACCENT
                     }}
                   />
                   Remember me
@@ -426,7 +271,7 @@ export default function Login(): JSX.Element {
                   style={{
                     background: 'none',
                     border: 'none',
-                    color: selectedRole === 'HR' ? '#6366f1' : '#3b82f6',
+                    color: ACCENT,
                     cursor: 'pointer',
                     fontWeight: '600',
                     transition: 'opacity 0.2s'
@@ -459,9 +304,7 @@ export default function Login(): JSX.Element {
                 disabled={loading}
                 style={{
                   padding: '12px 16px',
-                  background: selectedRole === 'HR' 
-                    ? 'linear-gradient(135deg, #6366f1 0%, #4f46e5 100%)'
-                    : 'linear-gradient(135deg, #3b82f6 0%, #2563eb 100%)',
+                  background: `linear-gradient(135deg, ${ACCENT} 0%, ${ACCENT_DARK} 100%)`,
                   color: '#fff',
                   border: 'none',
                   borderRadius: '10px',
@@ -494,9 +337,7 @@ export default function Login(): JSX.Element {
                     animation: 'spin 0.8s linear infinite'
                   }} />
                 )}
-                <span>
-                  {loading ? 'Signing in...' : `Sign in as ${selectedRole === 'HR' ? 'HR' : 'Employee'}`}
-                </span>
+                <span>{loading ? 'Signing in...' : 'Sign in'}</span>
               </button>
             </form>
 
@@ -509,11 +350,11 @@ export default function Login(): JSX.Element {
             }}>
               Need help?{' '}
               <button
-                onClick={() => alert('Contact support: support@prishaPolicy.com | Phone: 1-800-XXX-XXXX')}
+                onClick={() => alert('Contact support: support@digitalenrollment.example | Phone: 1-800-XXX-XXXX')}
                 style={{
                   background: 'none',
                   border: 'none',
-                  color: selectedRole === 'HR' ? '#6366f1' : '#3b82f6',
+                  color: ACCENT,
                   cursor: 'pointer',
                   fontWeight: '600',
                   transition: 'opacity 0.2s'
@@ -529,7 +370,7 @@ export default function Login(): JSX.Element {
 
         {/* Right Column - Branding */}
         <div style={{
-          background: 'linear-gradient(135deg, #9333ea 0%, #6366f1 50%, #3b82f6 100%)',
+          background: `linear-gradient(135deg, ${ACCENT} 0%, ${ACCENT_DARK} 100%)`,
           display: 'flex',
           flexDirection: 'column',
           alignItems: 'center',

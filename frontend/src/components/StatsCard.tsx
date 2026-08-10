@@ -22,7 +22,7 @@ export default function StatsCard({
   const getVariantStyles = () => {
     switch (variant) {
       case 'primary':
-        return 'linear-gradient(135deg, #0b63ff 0%, #0052cc 100%)'
+        return 'linear-gradient(135deg, #0e4a72 0%, #0052cc 100%)'
       case 'success':
         return 'linear-gradient(135deg, #10b981 0%, #059669 100%)'
       case 'warning':
@@ -35,7 +35,7 @@ export default function StatsCard({
   const getCountGradient = () => {
     switch (variant) {
       case 'primary':
-        return 'linear-gradient(90deg, #0b63ff 0%, #0052cc 100%)'
+        return 'linear-gradient(90deg, #0e4a72 0%, #0052cc 100%)'
       case 'success':
         return 'linear-gradient(90deg, #10b981 0%, #059669 100%)'
       case 'warning':

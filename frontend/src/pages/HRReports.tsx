@@ -17,7 +17,6 @@ import {
 } from 'recharts'
 import * as XLSX from 'xlsx'
 import api from '../api'
-import RequireRole from '../components/RequireRole'
 
 interface Employee {
   id: number
@@ -249,14 +248,12 @@ export default function HRReports() {
 
   if (loading) {
     return (
-      <RequireRole role="HR">
         <div className="flex items-center justify-center h-screen">
           <div className="text-center">
-            <Loader className="w-12 h-12 animate-spin mx-auto mb-4 text-purple-600" />
+            <Loader className="w-12 h-12 animate-spin mx-auto mb-4 text-blue-600" />
             <p className="text-slate-600">Loading reports...</p>
           </div>
         </div>
-      </RequireRole>
     )
   }
 
@@ -264,11 +261,10 @@ export default function HRReports() {
   const policyCoverage = generatePolicyCoverage()
 
   return (
-    <RequireRole role="HR">
       <div style={{ backgroundColor: '#f8fafc', minHeight: '100vh' }}>
         {/* Header */}
         <div style={{
-          background: 'linear-gradient(135deg, #6366f1 0%, #3b82f6 100%)',
+          background: 'linear-gradient(135deg, #0e4a72 0%, #0e4a72 100%)',
           color: '#fff',
           padding: '32px 24px'
         }}>
@@ -306,7 +302,7 @@ export default function HRReports() {
               boxShadow: '0 1px 3px rgba(0,0,0,0.05)'
             }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '8px' }}>
-                <Users size={20} style={{ color: '#3b82f6' }} />
+                <Users size={20} style={{ color: '#0e4a72' }} />
                 <span style={{ fontSize: '12px', fontWeight: '600', color: '#6b7280', textTransform: 'uppercase' }}>Total Employees</span>
               </div>
               <p style={{ fontSize: '28px', fontWeight: '700', color: '#111827', margin: 0 }}>{reportData.totalEmployees}</p>
@@ -337,7 +333,7 @@ export default function HRReports() {
               boxShadow: '0 1px 3px rgba(0,0,0,0.05)'
             }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '8px' }}>
-                <Users size={20} style={{ color: '#8b5cf6' }} />
+                <Users size={20} style={{ color: '#0e4a72' }} />
                 <span style={{ fontSize: '12px', fontWeight: '600', color: '#6b7280', textTransform: 'uppercase' }}>Total Dependents</span>
               </div>
               <p style={{ fontSize: '28px', fontWeight: '700', color: '#111827', margin: 0 }}>{reportData.totalDependents}</p>
@@ -452,9 +448,9 @@ export default function HRReports() {
                     flex: 1,
                     padding: '16px',
                     backgroundColor: activeTab === tab ? '#fff' : 'transparent',
-                    color: activeTab === tab ? '#6366f1' : '#6b7280',
+                    color: activeTab === tab ? '#0e4a72' : '#6b7280',
                     border: 'none',
-                    borderBottom: activeTab === tab ? '2px solid #6366f1' : 'none',
+                    borderBottom: activeTab === tab ? '2px solid #0e4a72' : 'none',
                     fontSize: '14px',
                     fontWeight: '600',
                     cursor: 'pointer',
@@ -639,7 +635,7 @@ export default function HRReports() {
                               dataKey="totalMembers"
                             >
                               {policyCoverage.map((_, index) => (
-                                <Cell key={`cell-${index}`} fill={['#6366f1', '#3b82f6', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6'][index % 6]} />
+                                <Cell key={`cell-${index}`} fill={['#0e4a72', '#0e4a72', '#10b981', '#f59e0b', '#ef4444', '#64748b'][index % 6]} />
                               ))}
                             </Pie>
                             <Tooltip 
@@ -671,10 +667,10 @@ export default function HRReports() {
                                 <td style={{ padding: '12px 16px', fontSize: '14px', color: '#6b7280' }}>
                                   {policy.policyNumber}
                                 </td>
-                                <td style={{ padding: '12px 16px', textAlign: 'center', fontSize: '14px', fontWeight: '600', color: '#3b82f6' }}>
+                                <td style={{ padding: '12px 16px', textAlign: 'center', fontSize: '14px', fontWeight: '600', color: '#0e4a72' }}>
                                   {policy.employeeCount}
                                 </td>
-                                <td style={{ padding: '12px 16px', textAlign: 'center', fontSize: '14px', fontWeight: '600', color: '#8b5cf6' }}>
+                                <td style={{ padding: '12px 16px', textAlign: 'center', fontSize: '14px', fontWeight: '600', color: '#0e4a72' }}>
                                   {policy.dependentCount}
                                 </td>
                                 <td style={{ padding: '12px 16px', textAlign: 'center', fontSize: '14px', fontWeight: '700', color: '#111827' }}>
@@ -763,9 +759,9 @@ export default function HRReports() {
                             <Line 
                               type="monotone" 
                               dataKey="rate" 
-                              stroke="#6366f1" 
+                              stroke="#0e4a72" 
                               strokeWidth={2}
-                              dot={{ fill: '#6366f1', r: 5 }}
+                              dot={{ fill: '#0e4a72', r: 5 }}
                               name="Enrollment Rate %"
                             />
                           </LineChart>
@@ -786,7 +782,7 @@ export default function HRReports() {
                               contentStyle={{ backgroundColor: '#fff', border: '1px solid #e5e7eb' }}
                             />
                             <Legend />
-                            <Bar dataKey="total" fill="#3b82f6" name="New Enrollments" />
+                            <Bar dataKey="total" fill="#0e4a72" name="New Enrollments" />
                             <Bar dataKey="enrolled" fill="#10b981" name="Enrolled" />
                           </BarChart>
                         </ResponsiveContainer>
@@ -809,7 +805,7 @@ export default function HRReports() {
                                 <td style={{ padding: '12px 16px', fontSize: '14px', fontWeight: '500', color: '#111827' }}>
                                   {trend.month}
                                 </td>
-                                <td style={{ padding: '12px 16px', textAlign: 'center', fontSize: '14px', fontWeight: '600', color: '#3b82f6' }}>
+                                <td style={{ padding: '12px 16px', textAlign: 'center', fontSize: '14px', fontWeight: '600', color: '#0e4a72' }}>
                                   {trend.total}
                                 </td>
                                 <td style={{ padding: '12px 16px', textAlign: 'center', fontSize: '14px', fontWeight: '600', color: '#10b981' }}>
@@ -831,6 +827,5 @@ export default function HRReports() {
           </div>
         </div>
       </div>
-    </RequireRole>
   )
 }

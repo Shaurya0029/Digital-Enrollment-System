@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import api from '../api'
-import RequireRole from '../components/RequireRole'
 import ConfirmDialog from '../components/ConfirmDialog'
+import { useAuth } from '../context/AuthContext'
 import {
   Plus,
   Edit2,
@@ -22,6 +22,7 @@ interface Policy {
   name: string
   description?: string
   dependents?: any[]
+  _count?: { dependents: number; employees: number }
   createdAt?: string
   updatedAt?: string
 }
@@ -35,6 +36,11 @@ interface Employee {
 
 export default function PolicyList() {
   const navigate = useNavigate()
+  const { role } = useAuth()
+  // Policy entity CRUD is restricted to ADMIN / SUPER_MANAGER — MANAGER can view
+  // policies and still assign employees/dependents to them, but cannot
+  // create/edit/delete the policy itself.
+  const canWrite = role === 'ADMIN' || role === 'SUPER_MANAGER'
   const [policies, setPolicies] = useState<Policy[]>([])
   const [employees, setEmployees] = useState<Employee[]>([])
   const [loading, setLoading] = useState(true)
@@ -81,12 +87,14 @@ export default function PolicyList() {
   }, [])
 
   const handleCreatePolicy = () => {
+    if (!canWrite) return
     setFormData({ policyNumber: '', name: '', description: '' })
     setIsEditModalOpen(false)
     setIsCreateModalOpen(true)
   }
 
   const handleEditPolicy = (policy: Policy) => {
+    if (!canWrite) return
     setSelectedPolicy(policy)
     setFormData({
       policyNumber: policy.policyNumber,
@@ -98,6 +106,7 @@ export default function PolicyList() {
   }
 
   const handleSavePolicy = async () => {
+    if (!canWrite) return
     if (!formData.policyNumber.trim() || !formData.name.trim()) {
       alert('Policy number and name are required')
       return
@@ -122,7 +131,7 @@ export default function PolicyList() {
   }
 
   const handleDeletePolicy = async () => {
-    if (!selectedPolicy) return
+    if (!canWrite || !selectedPolicy) return
     try {
       setIsSaving(true)
       await api.deletePolicy(selectedPolicy.id)
@@ -153,27 +162,21 @@ export default function PolicyList() {
   }
 
   const handleAssignToEmployees = async () => {
-    if (selectedEmployees.size === 0) {
+    if (!selectedPolicy || selectedEmployees.size === 0) {
       alert('Please select at least one employee')
       return
     }
 
     try {
       setIsSaving(true)
-      // Assign policy to each selected employee
-      for (const employeeId of selectedEmployees) {
-        // The endpoint for assigning policy to employees
-        // We'll use a generic approach that can be adapted
-        await api.request(`/policies/${selectedPolicy?.id}/assign`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ employeeId }),
-        }).catch(() => {
-          // Fallback if specific endpoint doesn't exist
-          console.log(`Assigned policy ${selectedPolicy?.id} to employee ${employeeId}`)
-        })
+      const result: any = await api.assignPolicyToEmployees(selectedPolicy.id, Array.from(selectedEmployees))
+      const skipped = Array.isArray(result?.skipped) ? result.skipped : []
+      let msg = `Policy assigned to ${result?.assigned ?? 0} employee(s)`
+      if (skipped.length > 0) {
+        msg += `\n${skipped.length} skipped: ${skipped.map((s: any) => s.reason).join(', ')}`
       }
-      alert(`Policy assigned to ${selectedEmployees.size} employee(s)`)
+      alert(msg)
+      await loadPolicies()
       setIsAssignModalOpen(false)
       setSelectedEmployees(new Set())
     } catch (err: any) {
@@ -188,23 +191,20 @@ export default function PolicyList() {
     p.policyNumber.toLowerCase().includes(searchTerm.toLowerCase())
   )
 
-  const enrolledCount = (policy: Policy) => policy.dependents?.length || 0
+  const enrolledCount = (policy: Policy) => (policy._count?.employees || 0) + (policy._count?.dependents || 0)
 
   if (loading) {
     return (
-      <RequireRole role="HR">
         <div className="flex items-center justify-center h-screen">
           <div className="text-center">
-            <Loader className="w-12 h-12 animate-spin mx-auto mb-4 text-purple-600" />
+            <Loader className="w-12 h-12 animate-spin mx-auto mb-4 text-blue-600" />
             <p className="text-slate-600">Loading policies...</p>
           </div>
         </div>
-      </RequireRole>
     )
   }
 
   return (
-    <RequireRole role="HR">
       <div className="policy-management-container p-6">
         {/* Header */}
         <div className="mb-8">
@@ -213,13 +213,15 @@ export default function PolicyList() {
               <h1 className="text-3xl font-bold text-slate-900">Policy Management</h1>
               <p className="text-slate-600 mt-2">Manage insurance policies and employee assignments</p>
             </div>
-            <button
-              onClick={handleCreatePolicy}
-              className="flex items-center gap-2 px-4 py-2.5 bg-purple-600 hover:bg-purple-700 text-white rounded-lg font-medium transition-colors"
-            >
-              <Plus size={20} />
-              New Policy
-            </button>
+            {canWrite && (
+              <button
+                onClick={handleCreatePolicy}
+                className="flex items-center gap-2 px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-medium transition-colors"
+              >
+                <Plus size={20} />
+                New Policy
+              </button>
+            )}
           </div>
         </div>
 
@@ -238,7 +240,7 @@ export default function PolicyList() {
               placeholder="Search policies..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              className="w-full pl-10 pr-4 py-2.5 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500"
+              className="w-full pl-10 pr-4 py-2.5 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
             />
           </div>
           <button className="flex items-center gap-2 px-4 py-2.5 border border-slate-200 hover:bg-slate-50 rounded-lg font-medium transition-colors">
@@ -253,12 +255,14 @@ export default function PolicyList() {
             <div className="p-12 text-center">
               <AlertCircle className="w-16 h-16 mx-auto mb-4 text-slate-300" />
               <p className="text-slate-600 text-lg">No policies found</p>
-              <button
-                onClick={handleCreatePolicy}
-                className="mt-4 px-4 py-2 bg-purple-100 hover:bg-purple-200 text-purple-700 rounded-lg font-medium transition-colors"
-              >
-                Create First Policy
-              </button>
+              {canWrite && (
+                <button
+                  onClick={handleCreatePolicy}
+                  className="mt-4 px-4 py-2 bg-blue-100 hover:bg-blue-200 text-blue-700 rounded-lg font-medium transition-colors"
+                >
+                  Create First Policy
+                </button>
+              )}
             </div>
           ) : (
             <div className="overflow-x-auto">
@@ -308,23 +312,27 @@ export default function PolicyList() {
                           >
                             <Users size={18} />
                           </button>
-                          <button
-                            onClick={() => handleEditPolicy(policy)}
-                            className="p-2 hover:bg-slate-100 text-slate-600 rounded-lg transition-colors"
-                            title="Edit policy"
-                          >
-                            <Edit2 size={18} />
-                          </button>
-                          <button
-                            onClick={() => {
-                              setSelectedPolicy(policy)
-                              setIsDeleteConfirmOpen(true)
-                            }}
-                            className="p-2 hover:bg-red-50 text-red-600 rounded-lg transition-colors"
-                            title="Delete policy"
-                          >
-                            <Trash2 size={18} />
-                          </button>
+                          {canWrite && (
+                            <button
+                              onClick={() => handleEditPolicy(policy)}
+                              className="p-2 hover:bg-slate-100 text-slate-600 rounded-lg transition-colors"
+                              title="Edit policy"
+                            >
+                              <Edit2 size={18} />
+                            </button>
+                          )}
+                          {canWrite && (
+                            <button
+                              onClick={() => {
+                                setSelectedPolicy(policy)
+                                setIsDeleteConfirmOpen(true)
+                              }}
+                              className="p-2 hover:bg-red-50 text-red-600 rounded-lg transition-colors"
+                              title="Delete policy"
+                            >
+                              <Trash2 size={18} />
+                            </button>
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -362,7 +370,7 @@ export default function PolicyList() {
                     value={formData.policyNumber}
                     onChange={(e) => setFormData({ ...formData, policyNumber: e.target.value })}
                     placeholder="e.g., POL-2024-001"
-                    className="w-full px-4 py-2.5 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500"
+                    className="w-full px-4 py-2.5 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
                   />
                 </div>
                 <div>
@@ -372,7 +380,7 @@ export default function PolicyList() {
                     value={formData.name}
                     onChange={(e) => setFormData({ ...formData, name: e.target.value })}
                     placeholder="e.g., Health Insurance Plus"
-                    className="w-full px-4 py-2.5 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500"
+                    className="w-full px-4 py-2.5 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
                   />
                 </div>
                 <div>
@@ -382,7 +390,7 @@ export default function PolicyList() {
                     onChange={(e) => setFormData({ ...formData, description: e.target.value })}
                     placeholder="Policy details and benefits..."
                     rows={3}
-                    className="w-full px-4 py-2.5 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500 resize-none"
+                    className="w-full px-4 py-2.5 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 resize-none"
                   />
                 </div>
               </div>
@@ -400,7 +408,7 @@ export default function PolicyList() {
                 <button
                   onClick={handleSavePolicy}
                   disabled={isSaving}
-                  className="flex-1 px-4 py-2.5 bg-purple-600 hover:bg-purple-700 disabled:bg-purple-400 text-white rounded-lg font-medium transition-colors flex items-center justify-center gap-2"
+                  className="flex-1 px-4 py-2.5 bg-blue-600 hover:bg-blue-700 disabled:bg-blue-400 text-white rounded-lg font-medium transition-colors flex items-center justify-center gap-2"
                 >
                   {isSaving && <Loader size={18} className="animate-spin" />}
                   {isSaving ? 'Saving...' : 'Save Policy'}
@@ -444,7 +452,7 @@ export default function PolicyList() {
                           type="checkbox"
                           checked={selectedEmployees.has(employee.id)}
                           onChange={() => toggleEmployeeSelection(employee.id)}
-                          className="w-4 h-4 text-purple-600 rounded border-slate-300 focus:ring-2 focus:ring-purple-500"
+                          className="w-4 h-4 text-blue-600 rounded border-slate-300 focus:ring-2 focus:ring-blue-500"
                         />
                         <div className="ml-3 flex-1">
                           <p className="font-medium text-slate-900">{employee.name}</p>
@@ -468,7 +476,7 @@ export default function PolicyList() {
                 <button
                   onClick={handleAssignToEmployees}
                   disabled={isSaving || selectedEmployees.size === 0}
-                  className="flex-1 px-4 py-2.5 bg-purple-600 hover:bg-purple-700 disabled:bg-purple-400 text-white rounded-lg font-medium transition-colors flex items-center justify-center gap-2"
+                  className="flex-1 px-4 py-2.5 bg-blue-600 hover:bg-blue-700 disabled:bg-blue-400 text-white rounded-lg font-medium transition-colors flex items-center justify-center gap-2"
                 >
                   {isSaving && <Loader size={18} className="animate-spin" />}
                   {isSaving ? 'Assigning...' : `Assign to ${selectedEmployees.size} Employee${selectedEmployees.size !== 1 ? 's' : ''}`}
@@ -493,6 +501,5 @@ export default function PolicyList() {
           />
         )}
       </div>
-    </RequireRole>
   )
 }
