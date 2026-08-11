@@ -780,16 +780,55 @@ app.post("/employee-policies/:id/pay", authenticate, async (req, res) => {
       return res.status(403).json({ error: "Access denied" });
     }
 
-    const idempotencyKey = crypto.randomUUID();
-    const payment = await prisma.payment.create({
-      data: { employeePolicyId: id, amount, idempotencyKey, status: "PENDING" },
+    // Idempotent at this layer too: if a payment for this enrollment is
+    // already PAID, or already PENDING (in flight), don't start a second
+    // one -- return the existing attempt instead. This is what actually
+    // prevents a double charge from a page refresh/retry after a network
+    // hiccup: IdemFlow's own guarantee only applies once an event exists,
+    // so "don't even create a second event for the same intent" has to be
+    // decided here, by the caller, not by IdemFlow.
+    const existing = await prisma.payment.findFirst({
+      where: { employeePolicyId: id, status: { in: ["PENDING", "PAID"] } },
+      orderBy: { createdAt: "desc" },
     });
+    if (existing && existing.status === "PAID") {
+      return res.status(200).json({ ...existing, alreadyPaid: true });
+    }
+
+    // If there's already a PENDING attempt, retry it (same idempotencyKey,
+    // same amount) instead of minting a new one -- covers the case where
+    // the first webhook genuinely never reached IdemFlow. Safe either way:
+    // IdemFlow is idempotent on that key too.
+    let payment = existing;
+    if (!payment) {
+      try {
+        payment = await prisma.payment.create({
+          data: { employeePolicyId: id, amount, idempotencyKey: crypto.randomUUID(), status: "PENDING" },
+        });
+      } catch (createErr: any) {
+        // Two truly simultaneous requests can both pass the findFirst check
+        // above before either has committed -- the database's own partial
+        // unique index (see migration 20260811150800) is what actually
+        // makes this impossible to duplicate, same as IdemFlow's own
+        // orders.idempotency_key constraint. The loser of that race lands
+        // here and just defers to whichever request actually won.
+        if (createErr?.code === "P2002") {
+          const winner = await prisma.payment.findFirst({
+            where: { employeePolicyId: id, status: { in: ["PENDING", "PAID"] } },
+            orderBy: { createdAt: "desc" },
+          });
+          if (!winner) throw createErr;
+          return res.status(winner.status === "PAID" ? 200 : 202).json({ ...winner, wonByConcurrentRequest: true });
+        }
+        throw createErr;
+      }
+    }
 
     const webhookBody = JSON.stringify({
-      id: idempotencyKey,
+      id: payment.idempotencyKey,
       type: "premium.paid",
       resource_id: String(id),
-      amount: amount.toFixed(2),
+      amount: payment.amount.toFixed(2),
     });
     const signature = crypto.createHmac("sha256", IDEMFLOW_WEBHOOK_SECRET).update(webhookBody).digest("hex");
 
