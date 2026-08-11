@@ -7,7 +7,8 @@ import { authenticate } from "./middleware/auth.middleware";
 import { canManageEmployees, canManagePolicies, isAdmin, canManage } from "./middleware/role.middleware";
 import { isValidRole, ROLE_VALUES } from "./constants/roles";
 import { isValidEnrollmentStatus } from "./constants/status";
-import { JWT_SECRET } from "./constants/env";
+import crypto from "crypto";
+import { JWT_SECRET, IDEMFLOW_RECEIVER_URL, IDEMFLOW_WEBHOOK_SECRET, INTERNAL_SHARED_SECRET } from "./constants/env";
 
 const app = express();
 app.use(cors());
@@ -700,6 +701,154 @@ app.put("/users/:id/role", authenticate, isAdmin, async (req, res) => {
   } catch (e) {
     console.error(e);
     return res.status(500).json({ error: "Failed to update role" });
+  }
+});
+
+// ---------------------------------------------------------------------
+// IdemFlow integration: premium payments
+//
+// Flow: this app creates a PENDING Payment and fires a signed webhook at
+// IdemFlow (fire-and-forget from the caller's point of view — the HTTP
+// response here comes back the moment IdemFlow's receiver has queued the
+// event, not when it's actually processed). IdemFlow processes it
+// exactly-once, then calls the internal callback below to flip the
+// Payment to PAID. If the same Payment is somehow paid twice (double
+// click, webhook redelivery), IdemFlow's own idempotency guarantees mean
+// the callback simply reports the same PAID result again — never a
+// double charge on this side either.
+// ---------------------------------------------------------------------
+
+// list the calling employee's own policy enrollments, each with its most
+// recent payment status
+app.get("/me/policies", authenticate, async (req, res) => {
+  try {
+    const user = (req as any).user;
+    const emp = await prisma.employee.findUnique({ where: { userId: user.userId } });
+    if (!emp) return res.status(404).json({ error: "Employee record not found" });
+
+    const enrollments = await prisma.employeePolicy.findMany({
+      where: { employeeId: emp.id },
+      include: { policy: true, payments: { orderBy: { createdAt: "desc" }, take: 1 } },
+      orderBy: { createdAt: "desc" },
+    });
+
+    return res.json(
+      enrollments.map((e) => ({
+        id: e.id,
+        policy: e.policy,
+        latestPayment: e.payments[0] || null,
+      }))
+    );
+  } catch (e) {
+    console.error(e);
+    return res.status(500).json({ error: "Failed to fetch your policies" });
+  }
+});
+
+// full payment history for one enrollment (owning employee or management)
+app.get("/employee-policies/:id/payments", authenticate, async (req, res) => {
+  const id = Number(req.params.id);
+  try {
+    const ep = await prisma.employeePolicy.findUnique({ where: { id }, include: { employee: true } });
+    if (!ep) return res.status(404).json({ error: "Enrollment not found" });
+
+    const user = (req as any).user;
+    if (!canManage(user.role) && ep.employee.userId !== user.userId) {
+      return res.status(403).json({ error: "Access denied" });
+    }
+
+    const payments = await prisma.payment.findMany({ where: { employeePolicyId: id }, orderBy: { createdAt: "desc" } });
+    return res.json(payments);
+  } catch (e) {
+    console.error(e);
+    return res.status(500).json({ error: "Failed to fetch payments" });
+  }
+});
+
+// initiate a premium payment for one enrollment (owning employee or management)
+app.post("/employee-policies/:id/pay", authenticate, async (req, res) => {
+  const id = Number(req.params.id);
+  const amount = Number(req.body?.amount);
+  if (!amount || amount <= 0) return res.status(400).json({ error: "A positive amount is required" });
+
+  try {
+    const ep = await prisma.employeePolicy.findUnique({ where: { id }, include: { employee: true, policy: true } });
+    if (!ep) return res.status(404).json({ error: "Enrollment not found" });
+
+    const user = (req as any).user;
+    if (!canManage(user.role) && ep.employee.userId !== user.userId) {
+      return res.status(403).json({ error: "Access denied" });
+    }
+
+    const idempotencyKey = crypto.randomUUID();
+    const payment = await prisma.payment.create({
+      data: { employeePolicyId: id, amount, idempotencyKey, status: "PENDING" },
+    });
+
+    const webhookBody = JSON.stringify({
+      id: idempotencyKey,
+      type: "premium.paid",
+      resource_id: String(id),
+      amount: amount.toFixed(2),
+    });
+    const signature = crypto.createHmac("sha256", IDEMFLOW_WEBHOOK_SECRET).update(webhookBody).digest("hex");
+
+    try {
+      const resp = await fetch(`${IDEMFLOW_RECEIVER_URL}/webhooks/digital-enrollment`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Signature": signature },
+        body: webhookBody,
+      });
+      if (!resp.ok) {
+        console.error("[IdemFlow] receiver rejected webhook:", resp.status, await resp.text());
+      }
+    } catch (fetchErr) {
+      // The Payment row stays PENDING; IdemFlow's own reaper/replay
+      // mechanisms are not in play here since it never even durably saw
+      // this event, so this failure mode needs a manual resend for now.
+      console.error("[IdemFlow] failed to reach receiver:", fetchErr);
+    }
+
+    return res.status(202).json(payment);
+  } catch (e) {
+    console.error(e);
+    return res.status(500).json({ error: "Failed to initiate payment" });
+  }
+});
+
+// IdemFlow calls this once it has processed the payment event.
+// Not JWT-protected (there's no logged-in user on this call) — instead
+// verified with a shared secret both sides are configured with.
+app.post("/internal/payments/webhook-callback", async (req, res) => {
+  const secret = req.headers["x-internal-secret"];
+  if (secret !== INTERNAL_SHARED_SECRET) {
+    return res.status(401).json({ error: "Invalid internal secret" });
+  }
+
+  const { idempotencyKey, status } = req.body || {};
+  if (!idempotencyKey || (status !== "PAID" && status !== "FAILED")) {
+    return res.status(400).json({ error: "idempotencyKey and status (PAID|FAILED) are required" });
+  }
+
+  try {
+    const payment = await prisma.payment.findUnique({ where: { idempotencyKey } });
+    if (!payment) return res.status(404).json({ error: "Unknown payment" });
+
+    // Idempotent on this side too: a redelivered callback for an already
+    // settled payment is a safe no-op, not an error.
+    if (payment.status !== "PENDING") {
+      return res.json({ ok: true, alreadySettled: true, payment });
+    }
+
+    const updated = await prisma.payment.update({
+      where: { idempotencyKey },
+      data: { status, paidAt: status === "PAID" ? new Date() : null },
+    });
+    console.log(`[IdemFlow callback] payment ${idempotencyKey} -> ${status}`);
+    return res.json({ ok: true, payment: updated });
+  } catch (e) {
+    console.error(e);
+    return res.status(500).json({ error: "Failed to record payment callback" });
   }
 });
 

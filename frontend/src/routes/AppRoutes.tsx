@@ -13,6 +13,7 @@ import BulkImport from '../pages/BulkImport'
 import BulkSuccess from '../pages/BulkSuccess'
 import EmployeeDashboard from '../pages/EmployeeDashboard'
 import EmployeeDependents from '../pages/EmployeeDependents'
+import MyPolicies from '../pages/MyPolicies'
 import EmployeeProfile from '../pages/EmployeeProfile'
 import CompanyProfile from '../pages/CompanyProfile'
 import ManageUsers from '../pages/ManageUsers'
@@ -108,6 +109,10 @@ export default function AppRoutes(){
 
         <Route path="/employee/policies" element={
           <Layout><PolicyList/></Layout>
+        } />
+
+        <Route path="/employee/my-policies" element={
+          <Layout><MyPolicies/></Layout>
         } />
       </Route>
 

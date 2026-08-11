@@ -167,4 +167,18 @@ export async function updateUserRole(id:number, role:string){
   return request(`/users/${id}/role`, { method: 'PUT', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ role }) })
 }
 
-export default { request, login, getPolicies, getPolicy, createPolicy, updatePolicy, deletePolicy, getMe, updateProfile, changePassword, hrListEmployees, hrGetEmployee, getDependents, hrCreateEmployee, hrUpdateEmployee, hrDeleteEmployee, createDependent, updateDependent, deleteDependent, hrBulkCreate, updateEmployee, assignPolicy, assignPolicyToEmployees, setDependentStatus, getPendingDependents, getRecentActivity, getCompany, saveCompany, getEmployees, getEmployeeById, deleteEmployee, listUsers, updateUserRole }
+// Premium payments (IdemFlow integration) — the calling employee's own
+// policy enrollments, each paid/settled asynchronously via IdemFlow.
+export async function getMyPolicies(){
+  return request('/me/policies')
+}
+
+export async function payPremium(employeePolicyId:number, amount:number){
+  return request(`/employee-policies/${employeePolicyId}/pay`, { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ amount }) })
+}
+
+export async function getPayments(employeePolicyId:number){
+  return request(`/employee-policies/${employeePolicyId}/payments`)
+}
+
+export default { request, login, getPolicies, getPolicy, createPolicy, updatePolicy, deletePolicy, getMe, updateProfile, changePassword, hrListEmployees, hrGetEmployee, getDependents, hrCreateEmployee, hrUpdateEmployee, hrDeleteEmployee, createDependent, updateDependent, deleteDependent, hrBulkCreate, updateEmployee, assignPolicy, assignPolicyToEmployees, setDependentStatus, getPendingDependents, getRecentActivity, getCompany, saveCompany, getEmployees, getEmployeeById, deleteEmployee, listUsers, updateUserRole, getMyPolicies, payPremium, getPayments }

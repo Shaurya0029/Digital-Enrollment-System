@@ -75,7 +75,25 @@ model EmployeePolicy {
   policy     Policy   @relation(fields: [policyId], references: [id], onDelete: Cascade)
   policyId   Int
   createdAt  DateTime @default(now())
+  payments   Payment[]
   @@unique([employeeId, policyId])
+}
+
+// A premium payment for one employee's policy enrollment. Payments are
+// initiated here (status PENDING) and settled asynchronously: this app
+// fires a signed webhook at IdemFlow, which processes it exactly-once
+// (even if the webhook is somehow delivered twice) and calls back here to
+// flip the status to PAID. idempotencyKey is the same key IdemFlow itself
+// derives for the event, so both sides agree on what "this payment" means.
+model Payment {
+  id               Int            @id @default(autoincrement())
+  employeePolicy   EmployeePolicy @relation(fields: [employeePolicyId], references: [id], onDelete: Cascade)
+  employeePolicyId Int
+  amount           Float
+  status           String         @default("PENDING") // PENDING | PAID | FAILED
+  idempotencyKey   String         @unique
+  createdAt        DateTime       @default(now())
+  paidAt           DateTime?
 }
 
 // Singleton row (always the lowest id) holding the employer's own company profile.

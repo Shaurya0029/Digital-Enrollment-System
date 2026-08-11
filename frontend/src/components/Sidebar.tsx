@@ -10,6 +10,7 @@ import {
   Menu,
   LayoutDashboard,
   UserCog,
+  CreditCard,
 } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { useSidebar } from '../context/SidebarContext'
@@ -59,6 +60,7 @@ const NAV_CONFIG: NavSection[] = [
     items: [
       { icon: <LayoutDashboard size={20} />, label: 'Dashboard', path: '/employee/dashboard' },
       { icon: <FileText size={20} />, label: 'Policies', path: '/employee/policies' },
+      { icon: <CreditCard size={20} />, label: 'My Policies & Payments', path: '/employee/my-policies' },
     ],
   },
 ]
