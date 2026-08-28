@@ -1,110 +1,100 @@
 generator client {
-  provider = "prisma-client-js"
+provider = "prisma-client-js"
 }
 
 datasource db {
-  provider = "sqlite"
-  url      = "file:./dev.db"
+provider = "postgresql"
+url = env("DATABASE_URL")
 }
 
-// Use string-based role for SQLite compatibility (Prisma enums require Postgres/MySQL/Mongo).
-// Allowed values for `role` are defined in backend/src/constants/roles.ts:
+// Use string-based role. Allowed values for `role` are defined in backend/src/constants/roles.ts:
 // ADMIN | SUPER_MANAGER | MANAGER | EMPLOYEE
 
 model User {
-  id        Int       @id @default(autoincrement())
-  name      String
-  email     String    @unique
-  password  String
-  role      String    @default("EMPLOYEE")
-  employee  Employee?
-  createdAt DateTime  @default(now())
-  updatedAt DateTime  @updatedAt
+id Int @id @default(autoincrement())
+name String
+email String @unique
+password String
+role String @default("EMPLOYEE")
+employee Employee?
+createdAt DateTime @default(now())
+updatedAt DateTime @updatedAt
 }
 
 model Employee {
-  id         Int         @id @default(autoincrement())
-  userId     Int         @unique
-  user       User        @relation(fields: [userId], references: [id], onDelete: Cascade)
-  dob        DateTime?
-  gender     String?
-  address    String?
-  phone      String?
-  married    Boolean?    @default(false)
-  maritalStatus String?
-  externalId String?
-  dependents Dependent[]
-  policies   EmployeePolicy[]
-  createdAt  DateTime    @default(now())
-  updatedAt  DateTime    @updatedAt
+id Int @id @default(autoincrement())
+userId Int @unique
+user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+dob DateTime?
+gender String?
+address String?
+phone String?
+married Boolean? @default(false)
+maritalStatus String?
+externalId String?
+dependents Dependent[]
+policies EmployeePolicy[]
+createdAt DateTime @default(now())
+updatedAt DateTime @updatedAt
 }
 
 model Dependent {
-  id         Int       @id @default(autoincrement())
-  name       String
-  relation   String
-  dob        DateTime?
-  gender     String?
-  employeeId Int
-  employee   Employee  @relation(fields: [employeeId], references: [id], onDelete: Cascade)
-  policyId   Int?
-  policy     Policy?   @relation(fields: [policyId], references: [id], onDelete: SetNull)
-  // Enrollment review state for the dependent's policy assignment.
-  // Allowed values: PENDING | APPROVED | REJECTED (see backend/src/constants/status.ts)
-  status          String   @default("APPROVED")
-  rejectionReason String?
-  createdAt  DateTime  @default(now())
-  updatedAt  DateTime  @updatedAt
+id Int @id @default(autoincrement())
+name String
+relation String
+dob DateTime?
+gender String?
+employeeId Int
+employee Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+policyId Int?
+policy Policy? @relation(fields: [policyId], references: [id], onDelete: SetNull)
+status String @default("APPROVED")
+rejectionReason String?
+createdAt DateTime @default(now())
+updatedAt DateTime @updatedAt
 }
 
 model Policy {
-  id           Int         @id @default(autoincrement())
-  policyNumber String      @unique
-  name         String
-  description  String?
-  dependents   Dependent[]
-  employees    EmployeePolicy[]
-  createdAt    DateTime    @default(now())
-  updatedAt    DateTime    @updatedAt
+id Int @id @default(autoincrement())
+policyNumber String @unique
+name String
+description String?
+dependents Dependent[]
+employees EmployeePolicy[]
+createdAt DateTime @default(now())
+updatedAt DateTime @updatedAt
 }
 
 model EmployeePolicy {
-  id         Int      @id @default(autoincrement())
-  employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
-  employeeId Int
-  policy     Policy   @relation(fields: [policyId], references: [id], onDelete: Cascade)
-  policyId   Int
-  createdAt  DateTime @default(now())
-  payments   Payment[]
-  @@unique([employeeId, policyId])
+id Int @id @default(autoincrement())
+employee Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+employeeId Int
+policy Policy @relation(fields: [policyId], references: [id], onDelete: Cascade)
+policyId Int
+createdAt DateTime @default(now())
+payments Payment[]
+@@unique([employeeId, policyId])
 }
 
-// A premium payment for one employee's policy enrollment. Payments are
-// initiated here (status PENDING) and settled asynchronously: this app
-// fires a signed webhook at IdemFlow, which processes it exactly-once
-// (even if the webhook is somehow delivered twice) and calls back here to
-// flip the status to PAID. idempotencyKey is the same key IdemFlow itself
-// derives for the event, so both sides agree on what "this payment" means.
 model Payment {
-  id               Int            @id @default(autoincrement())
-  employeePolicy   EmployeePolicy @relation(fields: [employeePolicyId], references: [id], onDelete: Cascade)
-  employeePolicyId Int
-  amount           Float
-  status           String         @default("PENDING") // PENDING | PAID | FAILED
-  idempotencyKey   String         @unique
-  createdAt        DateTime       @default(now())
-  paidAt           DateTime?
+id Int @id @default(autoincrement())
+employeePolicy EmployeePolicy @relation(fields: [employeePolicyId], references: [id], onDelete: Cascade)
+employeePolicyId Int
+amount Float
+status String @default("PENDING")
+idempotencyKey String @unique
+createdAt DateTime @default(now())
+paidAt DateTime?
 }
 
-// Singleton row (always the lowest id) holding the employer's own company profile.
 model Company {
-  id              Int      @id @default(autoincrement())
-  name            String
-  address         String?
-  phone           String?
-  email           String?
-  taxId           String?
-  hrContactName   String?
-  hrContactEmail  String?
-  updatedAt       DateTime @updatedAt
+id Int @id @default(autoincrement())
+name String
+address String?
+phone String?
+email String?
+taxId String?
+hrContactName String?
+hrContactEmail String?
+updatedAt DateTime @updatedAt
 }
