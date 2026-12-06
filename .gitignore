@@ -45,3 +45,7 @@ tmp/
 # Coverage
 coverage/
 .nyc_output/
+
+# Local SQLite database (recreate with: cd backend && npx prisma migrate dev && npx prisma db seed)
+backend/prisma/*.db
+backend/prisma/*.db-journal
